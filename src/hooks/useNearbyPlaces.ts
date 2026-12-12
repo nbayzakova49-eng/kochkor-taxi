@@ -39,6 +39,7 @@ export function useNearbyPlaces(
     if (lastFetchedKeyRef.current === centerKey) return;
 
     let cancelled = false;
+    let settled = false;
     lastFetchedKeyRef.current = centerKey;
     setIsLoading(true);
     const nearbyFallback = TRANSLATIONS[lang].routesErrors.nearbyLabel;
@@ -53,6 +54,7 @@ export function useNearbyPlaces(
       language: lang,
     })
       .then(({places: found}) => {
+        settled = true;
         if (cancelled) return;
         setIsLoading(false);
         if (!found) return;
@@ -70,6 +72,7 @@ export function useNearbyPlaces(
         setPlaces(mapped);
       })
       .catch((err: unknown) => {
+        settled = true;
         if (cancelled) return;
         checkQuotaError(err);
         setIsLoading(false);
@@ -78,6 +81,11 @@ export function useNearbyPlaces(
 
     return () => {
       cancelled = true;
+      // The result of an interrupted request is dropped, so allow the same
+      // key to be fetched again instead of leaving the list empty.
+      if (!settled && lastFetchedKeyRef.current === centerKey) {
+        lastFetchedKeyRef.current = null;
+      }
     };
   }, [placesLib, centerKey, lang]);
 

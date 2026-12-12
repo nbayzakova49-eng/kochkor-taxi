@@ -540,7 +540,7 @@ export const TaxiMap: React.FC<TaxiMapProps> = ({
   return (
     <div className="relative h-full w-full">
       <GoogleMap
-        mapId="DEMO_MAP_ID"
+        mapId={(import.meta.env.VITE_GOOGLE_MAPS_MAP_ID as string) || 'DEMO_MAP_ID'}
         defaultCenter={DEFAULT_CENTER}
         defaultZoom={13}
         gestureHandling="greedy"

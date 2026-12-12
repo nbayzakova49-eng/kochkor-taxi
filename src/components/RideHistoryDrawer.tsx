@@ -1,5 +1,5 @@
 import React from 'react';
-import {Clock, RotateCcw, Star, X} from 'lucide-react';
+import {Clock, RotateCcw, Star, Trash2, X} from 'lucide-react';
 import {
   formatDistance,
   formatSom,
@@ -14,6 +14,8 @@ interface RideHistoryDrawerProps {
   onClose: () => void;
   rides: RideRecord[];
   onRepeatRide: (ride: RideRecord) => void;
+  onDeleteRide: (rideId: string) => void;
+  onClearHistory: () => void;
   lang: Language;
 }
 
@@ -22,6 +24,8 @@ export const RideHistoryDrawer: React.FC<RideHistoryDrawerProps> = ({
   onClose,
   rides,
   onRepeatRide,
+  onDeleteRide,
+  onClearHistory,
   lang,
 }) => {
   if (!isOpen) return null;
@@ -41,6 +45,18 @@ export const RideHistoryDrawer: React.FC<RideHistoryDrawerProps> = ({
 
         <div className="flex items-center justify-between border-b border-black/8 px-5 py-4">
           <h2 className="text-lg font-bold text-[#19191C]">{t.title}</h2>
+          <div className="flex items-center gap-1">
+          {rides.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                if (window.confirm(t.clearAllConfirm)) onClearHistory();
+              }}
+              className="rounded-xl px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors"
+            >
+              {t.clearAllBtn}
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -49,6 +65,7 @@ export const RideHistoryDrawer: React.FC<RideHistoryDrawerProps> = ({
           >
             <X className="h-5 w-5" />
           </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F7F7F8]">
@@ -117,6 +134,16 @@ export const RideHistoryDrawer: React.FC<RideHistoryDrawerProps> = ({
                       )}
                     </div>
 
+                    <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onDeleteRide(ride.id)}
+                      aria-label={t.deleteAria}
+                      title={t.deleteAria}
+                      className="flex h-8 w-8 items-center justify-center rounded-xl text-[#76767A] hover:bg-red-50 hover:text-red-600 transition-colors"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -128,6 +155,7 @@ export const RideHistoryDrawer: React.FC<RideHistoryDrawerProps> = ({
                       <RotateCcw className="h-3.5 w-3.5" />
                       {t.repeatBtn}
                     </button>
+                    </div>
                   </div>
                 </div>
               );
