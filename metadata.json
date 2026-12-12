@@ -1,0 +1,6 @@
+{
+  "name": "В путь — Заказ такси",
+  "description": "Мобильное приложение для заказа такси с выбором тарифа, отслеживанием автомобиля на карте в реальном времени и оплатой наличными или картой.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
