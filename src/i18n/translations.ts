@@ -137,6 +137,10 @@ export interface SiteTranslation {
     toPrefix: string;
     accelerate: string;
     changeShort: string;
+    shareBtn: string;
+    shareCopied: string;
+    shareFailed: string;
+    shareText: (car: string, plate: string, driver: string, destination: string) => string;
   };
   completed: {
     title: string;
@@ -271,6 +275,9 @@ export interface SiteTranslation {
     emptyTitle: string;
     emptyBody: string;
     repeatBtn: string;
+    deleteAria: string;
+    clearAllBtn: string;
+    clearAllConfirm: string;
   };
   routesErrors: {
     noRoute: string;
@@ -359,6 +366,11 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       toPrefix: 'багыты:',
       accelerate: 'Тездетүү',
       changeShort: 'Өзгөртүү',
+      shareBtn: 'Сапар менен бөлүшүү',
+      shareCopied: 'Шилтеме көчүрүлдү',
+      shareFailed: 'Бөлүшүү мүмкүн болгон жок',
+      shareText: (car, plate, driver, destination) =>
+        `Мен «В путь» таксиси менен жолдомун: ${car}, ${plate}, айдоочу ${driver}. Багыты: ${destination}.`,
     },
     completed: {
       title: 'Сапар аяктады',
@@ -536,6 +548,9 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       emptyBody:
         'Биринчи сапар аяктагандан кийин бул жерде маршрут, дүмүрчөк жана төлөм маалыматы пайда болот.',
       repeatBtn: 'Кайталоо',
+      deleteAria: 'Сапарды өчүрүү',
+      clearAllBtn: 'Баарын тазалоо',
+      clearAllConfirm: 'Бардык сапар тарыхын өчүрөсүзбү?',
     },
     routesErrors: {
       noRoute: 'Белгиленген чекиттердин ортосунда маршрут түзүлгөн жок.',
@@ -656,6 +671,11 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       toPrefix: 'до',
       accelerate: 'Ускорить',
       changeShort: 'Изменить',
+      shareBtn: 'Поделиться поездкой',
+      shareCopied: 'Ссылка скопирована',
+      shareFailed: 'Не удалось поделиться',
+      shareText: (car, plate, driver, destination) =>
+        `Я еду на такси «В путь»: ${car}, ${plate}, водитель ${driver}. Еду до: ${destination}.`,
     },
     completed: {
       title: 'Поездка завершена',
@@ -833,6 +853,9 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       emptyBody:
         'После завершения первой поездки здесь появится маршрут, чек и детали оплаты.',
       repeatBtn: 'Повторить',
+      deleteAria: 'Удалить поездку',
+      clearAllBtn: 'Очистить всё',
+      clearAllConfirm: 'Удалить всю историю поездок?',
     },
     routesErrors: {
       noRoute: 'Не удалось построить маршрут между указанными точками.',
@@ -953,6 +976,11 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       toPrefix: 'to',
       accelerate: 'Speed up',
       changeShort: 'Change',
+      shareBtn: 'Share trip',
+      shareCopied: 'Link copied',
+      shareFailed: 'Could not share',
+      shareText: (car, plate, driver, destination) =>
+        `I'm riding with «V Put» taxi: ${car}, ${plate}, driver ${driver}. Heading to: ${destination}.`,
     },
     completed: {
       title: 'Ride completed',
@@ -1130,6 +1158,9 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       emptyBody:
         'After completing your first trip, your route, receipt, and payment details will appear here.',
       repeatBtn: 'Repeat',
+      deleteAria: 'Delete ride',
+      clearAllBtn: 'Clear all',
+      clearAllConfirm: 'Delete your entire ride history?',
     },
     routesErrors: {
       noRoute: 'Could not find a driving route between these points.',

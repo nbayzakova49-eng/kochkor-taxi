@@ -13,6 +13,7 @@ import {
   MessageSquare,
   Phone,
   QrCode,
+  Share2,
   ShieldCheck,
   SlidersHorizontal,
   Star,
@@ -68,6 +69,55 @@ const STORAGE_HISTORY_KEY = 'vput_kg_ride_history_v1';
 const STORAGE_PAYMENT_KEY = 'vput_kg_payment_pref_v1';
 
 const LANGUAGES: Language[] = ['ky', 'ru', 'en'];
+
+// Used when the Routes API cannot build a route: straight-line distance times a
+// road-winding factor, at an average district driving speed.
+const ROAD_WINDING_FACTOR = 1.3;
+const FALLBACK_SPEED_KMH = 35;
+
+function readStoredJson<T>(key: string, isValid: (value: unknown) => value is T): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isValid(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function isSavedCardList(value: unknown): value is SavedCard[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (c) =>
+        c &&
+        typeof c.id === 'string' &&
+        typeof c.last4 === 'string' &&
+        typeof c.brand === 'string'
+    )
+  );
+}
+
+function isPaymentSelection(value: unknown): value is PaymentSelection {
+  const v = value as PaymentSelection | null;
+  return Boolean(v) && (v!.type === 'cash' || v!.type === 'card' || v!.type === 'qr');
+}
+
+function isRideHistory(value: unknown): value is RideRecord[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (r) =>
+        r &&
+        typeof r.id === 'string' &&
+        typeof r.totalPrice === 'number' &&
+        r.pickupCoords &&
+        r.destinationCoords
+    )
+  );
+}
 
 function createNearbyCars(center: LatLngPoint): NearbyCar[] {
   const offsets = [
@@ -151,42 +201,29 @@ function TaxiWebsiteContent() {
   const [showPrefs, setShowPrefs] = useState(false);
 
   // Payment state
-  const [savedCards, setSavedCards] = useState<SavedCard[]>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_CARDS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as SavedCard[];
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {
-      // ignore
-    }
-    return DEFAULT_SAVED_CARDS;
-  });
+  const [savedCards, setSavedCards] = useState<SavedCard[]>(
+    () => readStoredJson(STORAGE_CARDS_KEY, isSavedCardList) ?? DEFAULT_SAVED_CARDS
+  );
 
   const [paymentSelection, setPaymentSelection] = useState<PaymentSelection>(
     () => {
-      try {
-        const raw = localStorage.getItem(STORAGE_PAYMENT_KEY);
-        if (raw) return JSON.parse(raw) as PaymentSelection;
-      } catch {
-        // ignore
+      const stored = readStoredJson(STORAGE_PAYMENT_KEY, isPaymentSelection);
+      const cards = readStoredJson(STORAGE_CARDS_KEY, isSavedCardList) ?? DEFAULT_SAVED_CARDS;
+      if (stored) {
+        // A saved card selection must still point to an existing card.
+        if (stored.type !== 'card' || cards.some((c) => c.id === stored.cardId)) {
+          return stored;
+        }
       }
-      return {type: 'card', cardId: DEFAULT_SAVED_CARDS[0].id};
+      return {type: 'card', cardId: cards[0].id};
     }
   );
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
 
   // History
-  const [rideHistory, setRideHistory] = useState<RideRecord[]>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_HISTORY_KEY);
-      if (raw) return JSON.parse(raw) as RideRecord[];
-    } catch {
-      // ignore
-    }
-    return [];
-  });
+  const [rideHistory, setRideHistory] = useState<RideRecord[]>(
+    () => readStoredJson(STORAGE_HISTORY_KEY, isRideHistory) ?? []
+  );
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isSupportOpen, setIsSupportOpen] = useState(false);
 
@@ -208,6 +245,7 @@ function TaxiWebsiteContent() {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [showDriverPhone, setShowDriverPhone] = useState(false);
+  const [shareStatus, setShareStatus] = useState<'copied' | 'failed' | null>(null);
 
   // Completion / Payment settlement state
   const [tipAmount, setTipAmount] = useState<number>(0);
@@ -444,8 +482,21 @@ function TaxiWebsiteContent() {
 
   const selectedTariffName = t.tariffs[selectedTariff.id].name;
 
-  const routeDistanceMeters = mainRoute?.distanceMeters ?? 0;
-  const routeDurationMillis = mainRoute?.durationMillis ?? 0;
+  // If the Routes API failed (or found no route), estimate from the straight
+  // line so the fare is not silently reduced to the minimum fare.
+  const fallbackDistanceMeters =
+    destination && !isRouteLoading && !mainRoute
+      ? Math.round(
+          haversineMeters(pickup.coords, destination.coords) * ROAD_WINDING_FACTOR
+        )
+      : 0;
+  const routeDistanceMeters =
+    mainRoute?.distanceMeters || fallbackDistanceMeters;
+  const routeDurationMillis =
+    mainRoute?.durationMillis ||
+    (fallbackDistanceMeters
+      ? Math.round((fallbackDistanceMeters / (FALLBACK_SPEED_KMH * 1000)) * 3_600_000)
+      : 0);
 
   const tariffPrices = useMemo(() => {
     const mapObj: Record<TariffId, number> = {
@@ -561,6 +612,44 @@ function TaxiWebsiteContent() {
         },
       ]);
     }, 900);
+  };
+
+  const handleShareTrip = async () => {
+    if (!driverInfo || !destination) return;
+    const car = `${driverInfo.carColor} ${driverInfo.carModel}`.trim();
+    const text = t.inProgress.shareText(
+      car,
+      driverInfo.plateNumber,
+      driverInfo.name,
+      destination.label
+    );
+    const url = `https://www.google.com/maps/search/?api=1&query=${destination.coords.lat},${destination.coords.lng}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({title: t.brandName, text, url});
+        return;
+      }
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      setShareStatus('copied');
+    } catch (err) {
+      // The user closing the share sheet is not an error.
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      setShareStatus('failed');
+    }
+  };
+
+  useEffect(() => {
+    if (!shareStatus) return;
+    const timer = window.setTimeout(() => setShareStatus(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [shareStatus]);
+
+  const handleDeleteRide = (rideId: string) => {
+    setRideHistory((prev) => prev.filter((r) => r.id !== rideId));
+  };
+
+  const handleClearHistory = () => {
+    setRideHistory([]);
   };
 
   const handleFinishAndSave = () => {
@@ -1284,6 +1373,20 @@ function TaxiWebsiteContent() {
                     </div>
                   </div>
 
+                  <button
+                    type="button"
+                    onClick={() => void handleShareTrip()}
+                    aria-live="polite"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#F4F4F6] px-3.5 py-2.5 text-sm font-semibold text-[#19191C] hover:bg-[#FCE000] transition-colors min-h-[44px]"
+                  >
+                    <Share2 className="h-4 w-4" />
+                    {shareStatus === 'copied'
+                      ? t.inProgress.shareCopied
+                      : shareStatus === 'failed'
+                        ? t.inProgress.shareFailed
+                        : t.inProgress.shareBtn}
+                  </button>
+
                   <div className="flex items-center justify-between gap-3 rounded-2xl border border-black/8 px-3.5 py-2.5">
                     <div className="flex items-center gap-2 text-xs font-semibold text-[#19191C]">
                       <ShieldCheck className="h-4 w-4 text-emerald-600" />
@@ -1853,6 +1956,8 @@ function TaxiWebsiteContent() {
         onClose={() => setIsHistoryOpen(false)}
         rides={rideHistory}
         onRepeatRide={handleRepeatRide}
+        onDeleteRide={handleDeleteRide}
+        onClearHistory={handleClearHistory}
         lang={lang}
       />
 
