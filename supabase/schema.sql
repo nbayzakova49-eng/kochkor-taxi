@@ -115,6 +115,13 @@ revoke all on public.profiles, public.drivers, public.orders from anon, authenti
 revoke all on public.tariffs from anon, authenticated;
 grant select on public.tariffs to anon, authenticated;
 
+-- Серверу (секретный ключ) нужен доступ, чтобы проверять диспетчера и
+-- создавать водителей. Нужно, если при создании проекта выключено
+-- «автоматическое предоставление доступа к новым таблицам».
+grant select, insert, update on public.profiles to service_role;
+grant select, insert, update on public.drivers to service_role;
+grant select on public.orders to service_role;
+
 drop policy if exists "tariffs are public" on public.tariffs;
 create policy "tariffs are public" on public.tariffs for select using (true);
 
