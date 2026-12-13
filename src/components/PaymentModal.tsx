@@ -24,6 +24,10 @@ interface PaymentModalProps {
   onAddCard: (card: SavedCard) => void;
   onDeleteCard: (cardId: string) => void;
   lang: Language;
+  /** Hide bank cards (real orders accept only cash and QR for now). */
+  hideCards?: boolean;
+  /** Short note shown instead of the cards when they are hidden. */
+  cardsUnavailableNote?: string;
 }
 
 const CHANGE_IDS: CashChangeOption[] = ['exact', '500', '1000', '2000'];
@@ -37,6 +41,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   onAddCard,
   onDeleteCard,
   lang,
+  hideCards = false,
+  cardsUnavailableNote,
 }) => {
   const [showAddCard, setShowAddCard] = useState(false);
   const [cardNumber, setCardNumber] = useState('');
@@ -132,7 +138,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               {t.cashlessSection}
             </div>
             <div className="space-y-2">
-              {savedCards.map((card) => {
+              {hideCards && cardsUnavailableNote && (
+                <p className="rounded-2xl bg-[#F7F7F8] px-3.5 py-2.5 text-xs text-[#76767A]">
+                  {cardsUnavailableNote}
+                </p>
+              )}
+              {!hideCards && savedCards.map((card) => {
                 const isSelected =
                   selection.type === 'card' && selection.cardId === card.id;
                 return (
@@ -219,7 +230,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               </button>
 
               {/* Add Card Button or Form */}
-              {!showAddCard ? (
+              {hideCards ? null : !showAddCard ? (
                 <button
                   type="button"
                   onClick={() => setShowAddCard(true)}
