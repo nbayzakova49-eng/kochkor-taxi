@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import {fileURLToPath} from 'url';
 import {GoogleGenAI, ThinkingLevel} from '@google/genai';
+import {createClient, type SupabaseClient} from '@supabase/supabase-js';
 
 type SupportedLanguage = 'ky' | 'ru' | 'en';
 
@@ -133,9 +134,10 @@ function buildSystemInstruction(
     '  - Пустой багажник / Бош багажник / Empty trunk: free (0 сом)',
     '- Payment methods:',
     '  - Cash in Kyrgyzstani Som (наличные сомы / накталай сом), with optional change preparation from 500, 1 000, or 2 000 сом bills.',
-    '  - Bank cards: Элкарт (Elkart), Visa, Mastercard.',
-    '  - QR transfers: MBank and Элсом (Elsom).',
-    '- Website features: users can search addresses or click directly on the Kochkor District map to set Point A or Point B, watch the car approach and travel along the route in real time, message/call the driver, and review past trips in «Мои поездки».',
+    '  - QR transfers to the driver: MBank and Элсом (Elsom).',
+    '  - Bank card payment inside the app is NOT available yet (coming later).',
+    '- Website features: users can search addresses or click directly on the Kochkor District map to set Point A or Point B, enter their name and phone for the driver, see the real car approach on the map, call the driver, and review past trips in «Мои поездки».',
+    '- The site can be installed on a phone like an app: Android Chrome menu → «Установить приложение»; iPhone Safari → «Поделиться» → «На экран Домой».',
     '',
     ctxLines.length > 0
       ? `Current user trip state on the page:\n${ctxLines.join('\n')}`
@@ -150,6 +152,85 @@ function buildSystemInstruction(
   ].join('\n');
 }
 
+// ---------------------------------------------------------------------------
+// Supabase admin (only on the server). The secret key can create accounts and
+// bypass all database rules, so it must NEVER reach the browser or GitHub.
+// ---------------------------------------------------------------------------
+const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
+const SUPABASE_SECRET_KEY = (process.env.SUPABASE_SECRET_KEY || '').trim();
+const TARIFF_IDS = ['economy', 'comfort', 'comfort_plus', 'business'];
+
+let supabaseAdmin: SupabaseClient | null = null;
+function getSupabaseAdmin(): SupabaseClient | null {
+  if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) return null;
+  if (!supabaseAdmin) {
+    supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
+      auth: {persistSession: false, autoRefreshToken: false},
+    });
+  }
+  return supabaseAdmin;
+}
+
+/** Same rule as src/lib/supabase.ts → driverLoginEmail. */
+function normalizeDriverPhone(phone: unknown): string | null {
+  if (typeof phone !== 'string') return null;
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 9 || digits.length > 15) return null;
+  return digits.length === 10 && digits.startsWith('0') ? `996${digits.slice(1)}` : digits;
+}
+
+function cleanString(value: unknown, min: number, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const v = value.replace(/\s+/g, ' ').trim();
+  return v.length >= min && v.length <= max ? v : null;
+}
+
+const adminBuckets = new Map<string, {count: number; resetAt: number}>();
+function isAdminRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const bucket = adminBuckets.get(ip);
+  if (!bucket || bucket.resetAt <= now) {
+    adminBuckets.set(ip, {count: 1, resetAt: now + 60_000});
+    return false;
+  }
+  bucket.count += 1;
+  return bucket.count > 30;
+}
+
+/** Checks the caller's login token and that the caller is a dispatcher. */
+async function requireDispatcher(req: Request, res: Response): Promise<SupabaseClient | null> {
+  const admin = getSupabaseAdmin();
+  if (!admin) {
+    res.status(503).json({error: 'not_configured'});
+    return null;
+  }
+  if (isAdminRateLimited(req.ip || 'unknown')) {
+    res.status(429).json({error: 'too_many_requests'});
+    return null;
+  }
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+  if (!token) {
+    res.status(401).json({error: 'not_authenticated'});
+    return null;
+  }
+  const {data, error} = await admin.auth.getUser(token);
+  if (error || !data.user) {
+    res.status(401).json({error: 'not_authenticated'});
+    return null;
+  }
+  const {data: profile} = await admin
+    .from('profiles')
+    .select('role')
+    .eq('id', data.user.id)
+    .maybeSingle();
+  if (profile?.role !== 'dispatcher') {
+    res.status(403).json({error: 'forbidden'});
+    return null;
+  }
+  return admin;
+}
+
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
@@ -158,6 +239,7 @@ async function startServer() {
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     next();
   });
   app.use(express.json({limit: '100kb'}));
@@ -269,6 +351,91 @@ async function startServer() {
             : 'Ассистент жеткиликсиз / Ассистент временно недоступен / The assistant is temporarily unavailable.',
       });
     }
+  });
+
+  // Dispatcher: create a driver account (login = phone number + password).
+  app.post('/api/admin/drivers', async (req: Request, res: Response) => {
+    const admin = await requireDispatcher(req, res);
+    if (!admin) return;
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const fullName = cleanString(body.fullName, 1, 80);
+    const phone = normalizeDriverPhone(body.phone);
+    const password = typeof body.password === 'string' ? body.password : '';
+    const carModel = cleanString(body.carModel, 1, 60);
+    const carColor = cleanString(body.carColor ?? '', 0, 30) ?? '';
+    const plateNumber = cleanString(body.plateNumber, 1, 15);
+    const tariffIds = Array.isArray(body.tariffIds)
+      ? body.tariffIds.filter((t): t is string => typeof t === 'string' && TARIFF_IDS.includes(t))
+      : [];
+
+    if (!fullName || !phone || !carModel || !plateNumber || tariffIds.length === 0) {
+      res.status(400).json({error: 'bad_input'});
+      return;
+    }
+    if (password.length < 8 || password.length > 72) {
+      res.status(400).json({error: 'weak_password'});
+      return;
+    }
+
+    const {data: created, error: createError} = await admin.auth.admin.createUser({
+      email: `${phone}@driver.vput.kg`,
+      password,
+      email_confirm: true,
+    });
+    if (createError || !created.user) {
+      const exists = /already|registered|exists/i.test(createError?.message ?? '');
+      res.status(exists ? 409 : 500).json({error: exists ? 'phone_taken' : 'create_failed'});
+      return;
+    }
+
+    const uid = created.user.id;
+    const {error: profileError} = await admin
+      .from('profiles')
+      .upsert({id: uid, role: 'driver', full_name: fullName, phone: `+${phone}`});
+    const {error: driverError} = profileError
+      ? {error: profileError}
+      : await admin.from('drivers').insert({
+          id: uid,
+          car_model: carModel,
+          car_color: carColor,
+          plate_number: plateNumber.toUpperCase(),
+          tariff_ids: tariffIds,
+        });
+    if (driverError) {
+      console.error('create driver failed:', driverError.message);
+      await admin.auth.admin.deleteUser(uid);
+      res.status(500).json({error: 'create_failed'});
+      return;
+    }
+    res.json({id: uid});
+  });
+
+  // Dispatcher: set a new password for a driver (only for drivers).
+  app.post('/api/admin/drivers/:id/password', async (req: Request, res: Response) => {
+    const admin = await requireDispatcher(req, res);
+    if (!admin) return;
+    const id = String(req.params.id || '');
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!/^[0-9a-f-]{36}$/i.test(id)) {
+      res.status(400).json({error: 'bad_input'});
+      return;
+    }
+    if (password.length < 8 || password.length > 72) {
+      res.status(400).json({error: 'weak_password'});
+      return;
+    }
+    const {data: profile} = await admin.from('profiles').select('role').eq('id', id).maybeSingle();
+    if (profile?.role !== 'driver') {
+      res.status(404).json({error: 'driver_not_found'});
+      return;
+    }
+    const {error} = await admin.auth.admin.updateUserById(id, {password});
+    if (error) {
+      res.status(500).json({error: 'update_failed'});
+      return;
+    }
+    res.json({ok: true});
   });
 
   if (process.env.NODE_ENV !== 'production') {

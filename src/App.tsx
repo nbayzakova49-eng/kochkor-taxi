@@ -37,6 +37,8 @@ import {
   TARIFFS,
 } from './data/tariffs';
 import {useKochkorDistrict} from './hooks/useKochkorDistrict';
+import {useLivePassengerOrder} from './hooks/useLivePassengerOrder';
+import {LIVE_TEXTS} from './i18n/liveTexts';
 import {useNearbyPlaces} from './hooks/useNearbyPlaces';
 import {useRouteCalculator} from './hooks/useRouteCalculator';
 import {
@@ -67,6 +69,15 @@ const API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string) || '';
 const STORAGE_CARDS_KEY = 'vput_kg_saved_cards_v1';
 const STORAGE_HISTORY_KEY = 'vput_kg_ride_history_v1';
 const STORAGE_PAYMENT_KEY = 'vput_kg_payment_pref_v1';
+const STORAGE_CONTACT_KEY = 'vput_kg_contact_v1';
+// Real drivers get a circle with the first letter of their name (no stock photo).
+function initialAvatarUrl(name: string): string {
+  const letter = (name.trim()[0] || '?').toUpperCase().replace(/[<>&"']/g, '?');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" rx="48" fill="#FCE000"/><text x="48" y="62" font-family="Arial,sans-serif" font-size="44" font-weight="700" text-anchor="middle" fill="#19191C">${letter}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+// Average speed used to estimate the arrival time of a real driver.
+const LIVE_ETA_SPEED_KMH = 30;
 
 const LANGUAGES: Language[] = ['ky', 'ru', 'en'];
 
@@ -253,6 +264,46 @@ function TaxiWebsiteContent() {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [cashConfirmed, setCashConfirmed] = useState<boolean>(false);
 
+  // Real orders (Supabase). Without settings the site stays a demo.
+  const live = useLivePassengerOrder();
+  const isLive = live.enabled;
+  const liveOrder = live.order;
+  const lt = LIVE_TEXTS[lang];
+  const [passengerName, setPassengerName] = useState<string>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_CONTACT_KEY) || '{}').name || '';
+    } catch {
+      return '';
+    }
+  });
+  const [passengerPhone, setPassengerPhone] = useState<string>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_CONTACT_KEY) || '{}').phone || '';
+    } catch {
+      return '';
+    }
+  });
+  const [driverComment, setDriverComment] = useState('');
+  const [liveNotice, setLiveNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_CONTACT_KEY,
+        JSON.stringify({name: passengerName, phone: passengerPhone})
+      );
+    } catch {
+      // ignore
+    }
+  }, [passengerName, passengerPhone]);
+
+  // Real orders accept only cash and QR for now.
+  useEffect(() => {
+    if (isLive && paymentSelection.type === 'card') {
+      setPaymentSelection({type: 'cash', cashChange: 'exact'});
+    }
+  }, [isLive, paymentSelection.type]);
+
   // Idle nearby cars
   const [nearbyCars, setNearbyCars] = useState<NearbyCar[]>(() =>
     createNearbyCars(DEFAULT_CENTER)
@@ -335,6 +386,11 @@ function TaxiWebsiteContent() {
 
   // Gentle movement of idle nearby cars while in planning phase
   useEffect(() => {
+    // Real mode: no fake cars on the map.
+    if (isLive) {
+      setNearbyCars([]);
+      return;
+    }
     if (ridePhase !== 'planning') return;
     setNearbyCars(createNearbyCars(pickup.coords));
     const timer = window.setInterval(() => {
@@ -359,7 +415,7 @@ function TaxiWebsiteContent() {
 
   // Searching -> Approaching transition
   useEffect(() => {
-    if (ridePhase !== 'searching') return;
+    if (isLive || ridePhase !== 'searching') return;
     const timer = window.setTimeout(() => {
       setRidePhase('approaching');
       setApproachProgress(0);
@@ -378,7 +434,7 @@ function TaxiWebsiteContent() {
   }, [approachRoute, driverSpawnCoords, pickup.coords]);
 
   useEffect(() => {
-    if (ridePhase !== 'approaching') return;
+    if (isLive || ridePhase !== 'approaching') return;
     const stepMs = 100;
     const totalMs = fastMode ? 5500 : 18000;
     const increment = stepMs / totalMs;
@@ -415,7 +471,7 @@ function TaxiWebsiteContent() {
   }, [mainRoute, pickup.coords, destination]);
 
   useEffect(() => {
-    if (ridePhase !== 'in_progress') return;
+    if (isLive || ridePhase !== 'in_progress') return;
     const stepMs = 100;
     const totalMs = fastMode ? 7000 : 24000;
     const increment = stepMs / totalMs;
@@ -525,14 +581,139 @@ function TaxiWebsiteContent() {
     return mapObj;
   }, [destination, routeDistanceMeters, routeDurationMillis, selectedPrefs]);
 
-  const activePrice = tariffPrices[selectedTariffId];
+  // While a real order exists, show the price saved in the order.
+  const activePrice = isLive && liveOrder ? liveOrder.price : tariffPrices[selectedTariffId];
 
   const paymentSummary = useMemo(
     () => formatPaymentSummary(paymentSelection, savedCards, lang),
     [paymentSelection, savedCards, lang]
   );
 
+  const resetRideState = () => {
+    setRidePhase('planning');
+    setDriverInfo(null);
+    setDriverPosition(null);
+    setDriverSpawnCoords(null);
+    setTripProgress(0);
+    setApproachProgress(0);
+    setShowDriverPhone(false);
+  };
+
+  // Apply every status update of the real order to the screen.
+  useEffect(() => {
+    if (!isLive || !liveOrder) return;
+
+    if (liveOrder.status === 'cancelled') {
+      if (liveOrder.cancelled_by === 'driver') setLiveNotice(lt.cancelledByDriver);
+      else if (liveOrder.cancelled_by === 'dispatcher') setLiveNotice(lt.cancelledByDispatcher);
+      else if (liveOrder.cancelled_by === 'system') setLiveNotice(lt.cancelledBySystem);
+      live.clearOrder();
+      resetRideState();
+      return;
+    }
+
+    // After a page reload: restore the addresses of the active order.
+    if (ridePhase === 'planning') {
+      userEditedPickupRef.current = true;
+      setPickup({
+        id: `live_p_${liveOrder.id}`,
+        label: liveOrder.pickup_label,
+        address: liveOrder.pickup_label,
+        coords: {lat: liveOrder.pickup_lat, lng: liveOrder.pickup_lng},
+      });
+      setDestination({
+        id: `live_d_${liveOrder.id}`,
+        label: liveOrder.dest_label,
+        address: liveOrder.dest_label,
+        coords: {lat: liveOrder.dest_lat, lng: liveOrder.dest_lng},
+      });
+      setSelectedTariffId(liveOrder.tariff_id);
+      setCashConfirmed(liveOrder.payment_type !== 'cash');
+    }
+
+    const d = liveOrder.driver;
+    if (d) {
+      setDriverInfo({
+        name: d.name || '—',
+        rating: (d.rating ?? 5).toFixed(1),
+        tripsCount: d.trips_count,
+        carModel: d.car_model,
+        carColor: d.car_color,
+        plateNumber: d.plate_number,
+        avatarUrl: initialAvatarUrl(d.name || ''),
+        phone: d.phone,
+      });
+      if (d.lat != null && d.lng != null) {
+        const pos = {lat: d.lat, lng: d.lng};
+        setDriverPosition(pos);
+        setDriverHeading(d.heading ?? 0);
+        const target =
+          liveOrder.status === 'in_progress'
+            ? {lat: liveOrder.dest_lat, lng: liveOrder.dest_lng}
+            : {lat: liveOrder.pickup_lat, lng: liveOrder.pickup_lng};
+        if (liveOrder.status === 'in_progress') {
+          const total = haversineMeters(
+            {lat: liveOrder.pickup_lat, lng: liveOrder.pickup_lng},
+            target
+          );
+          const left = haversineMeters(pos, target);
+          setTripProgress(total > 0 ? Math.min(1, Math.max(0, 1 - left / total)) : 0);
+        }
+      }
+    }
+
+    const phaseByStatus: Record<string, RidePhase> = {
+      searching: 'searching',
+      accepted: 'approaching',
+      arrived: 'arrived',
+      in_progress: 'in_progress',
+      completed: 'completed',
+    };
+    setRidePhase(phaseByStatus[liveOrder.status] ?? 'planning');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveOrder]);
+
+  const handleOrderLive = async () => {
+    if (!destination) return;
+    setLiveNotice(null);
+    const ok = await live.createOrder({
+      passengerName: passengerName.trim(),
+      passengerPhone: passengerPhone.trim(),
+      pickupLabel: pickup.label,
+      pickupLat: pickup.coords.lat,
+      pickupLng: pickup.coords.lng,
+      destLabel: destination.label,
+      destLat: destination.coords.lat,
+      destLng: destination.coords.lng,
+      tariffId: selectedTariffId,
+      preferences: selectedPrefs,
+      price: activePrice,
+      distanceMeters: routeDistanceMeters,
+      durationSeconds: routeDurationMillis / 1000,
+      paymentType: paymentSelection.type,
+      cashChange: paymentSelection.cashChange,
+      comment: driverComment,
+    });
+    if (!ok) return;
+    setDriverInfo(null);
+    setDriverPosition(null);
+    setDriverSpawnCoords(null);
+    setTipAmount(0);
+    setRatingGiven(5);
+    setSelectedTags([]);
+    setCashConfirmed(paymentSelection.type !== 'cash');
+    setFollowDriver(true);
+    setShowDriverPhone(false);
+    setTripProgress(0);
+    setApproachProgress(0);
+    setDriverComment('');
+  };
+
   const handleOrderTaxi = () => {
+    if (isLive) {
+      void handleOrderLive();
+      return;
+    }
     if (!destination) return;
     const driver = createDriverForTariff(selectedTariffId, lang);
     const spawn: LatLngPoint = {
@@ -571,6 +752,12 @@ function TaxiWebsiteContent() {
   };
 
   const handleCancelRide = () => {
+    if (isLive) {
+      void live.cancelOrder().then((ok) => {
+        if (ok) resetRideState();
+      });
+      return;
+    }
     setRidePhase('planning');
     setDriverInfo(null);
     setDriverPosition(null);
@@ -653,6 +840,10 @@ function TaxiWebsiteContent() {
   };
 
   const handleFinishAndSave = () => {
+    if (isLive) {
+      void live.rateOrder(ratingGiven, tipAmount);
+      live.clearOrder();
+    }
     if (destination && driverInfo) {
       const record: RideRecord = {
         id: `ride_${Date.now()}`,
@@ -703,12 +894,25 @@ function TaxiWebsiteContent() {
     scrollToBooking();
   };
 
-  const remainingApproachMins = Math.max(
-    1,
-    Math.ceil(selectedTariff.etaMins * (1 - approachProgress))
-  );
+  const liveApproachMeters =
+    isLive && driverPosition
+      ? Math.round(haversineMeters(driverPosition, pickup.coords) * ROAD_WINDING_FACTOR)
+      : null;
+  const liveTripMeters =
+    isLive && driverPosition && destination
+      ? Math.round(haversineMeters(driverPosition, destination.coords) * ROAD_WINDING_FACTOR)
+      : null;
+  const etaMinsFor = (meters: number) =>
+    Math.max(1, Math.ceil((meters / 1000 / LIVE_ETA_SPEED_KMH) * 60));
+
+  const remainingApproachMins =
+    liveApproachMeters != null
+      ? etaMinsFor(liveApproachMeters)
+      : Math.max(1, Math.ceil(selectedTariff.etaMins * (1 - approachProgress)));
   const remainingApproachMeters =
-    approachRoute?.distanceMeters != null
+    liveApproachMeters != null
+      ? Math.max(20, liveApproachMeters)
+      : approachRoute?.distanceMeters != null
       ? Math.max(
           20,
           Math.round(approachRoute.distanceMeters * (1 - approachProgress))
@@ -720,14 +924,14 @@ function TaxiWebsiteContent() {
           )
         );
 
-  const remainingTripMins = Math.max(
-    1,
-    Math.ceil((routeDurationMillis / 60000) * (1 - tripProgress))
-  );
-  const remainingTripMeters = Math.max(
-    50,
-    Math.round(routeDistanceMeters * (1 - tripProgress))
-  );
+  const remainingTripMins =
+    liveTripMeters != null
+      ? etaMinsFor(liveTripMeters)
+      : Math.max(1, Math.ceil((routeDurationMillis / 60000) * (1 - tripProgress)));
+  const remainingTripMeters =
+    liveTripMeters != null
+      ? Math.max(50, liveTripMeters)
+      : Math.max(50, Math.round(routeDistanceMeters * (1 - tripProgress)));
 
   return (
     <div id="top" className="min-h-screen bg-[#F7F7F8] text-[#19191C] flex flex-col">
@@ -853,6 +1057,22 @@ function TaxiWebsiteContent() {
             {/* Left Booking Console */}
             <div className="lg:col-span-5 flex flex-col rounded-3xl border border-black/8 bg-white shadow-sm overflow-hidden">
               {/* PHASE 1: PLANNING */}
+              {liveNotice && ridePhase === 'planning' && (
+                <div
+                  role="status"
+                  className="m-4 mb-0 flex items-start justify-between gap-3 rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900"
+                >
+                  <span>{liveNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setLiveNotice(null)}
+                    className="shrink-0 text-xs font-bold underline"
+                  >
+                    {lt.dismiss}
+                  </button>
+                </div>
+              )}
+
               {ridePhase === 'planning' && (
                 <div className="flex flex-1 flex-col justify-between">
                   <div className="p-5 sm:p-6 space-y-5">
@@ -1073,6 +1293,47 @@ function TaxiWebsiteContent() {
 
                   {/* Bottom Action Area inside Card */}
                   <div className="border-t border-black/8 bg-[#FAFAFB] p-5 sm:p-6 space-y-3">
+                    {isLive && (
+                      <div className="space-y-2">
+                        <div className="text-xs font-semibold text-[#76767A]">
+                          {lt.contactTitle}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={passengerName}
+                            onChange={(e) => setPassengerName(e.target.value.slice(0, 80))}
+                            placeholder={lt.namePlaceholder}
+                            aria-label={lt.namePlaceholder}
+                            autoComplete="name"
+                            className="h-11 rounded-xl border border-black/10 bg-white px-3.5 text-sm text-[#19191C] focus:border-[#19191C] focus:outline-none"
+                          />
+                          <input
+                            type="tel"
+                            inputMode="tel"
+                            value={passengerPhone}
+                            onChange={(e) => setPassengerPhone(e.target.value.slice(0, 20))}
+                            placeholder={lt.phonePlaceholder}
+                            aria-label={lt.phonePlaceholder}
+                            autoComplete="tel"
+                            className="h-11 rounded-xl border border-black/10 bg-white px-3.5 text-sm text-[#19191C] focus:border-[#19191C] focus:outline-none"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={driverComment}
+                          onChange={(e) => setDriverComment(e.target.value.slice(0, 300))}
+                          placeholder={lt.commentPlaceholder}
+                          aria-label={lt.commentPlaceholder}
+                          className="h-11 w-full rounded-xl border border-black/10 bg-white px-3.5 text-sm text-[#19191C] focus:border-[#19191C] focus:outline-none"
+                        />
+                        {live.errorCode && (
+                          <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                            {lt.errors[live.errorCode] ?? lt.genericError}
+                          </p>
+                        )}
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={() => setIsPaymentOpen(true)}
@@ -1098,13 +1359,22 @@ function TaxiWebsiteContent() {
 
                     <button
                       type="button"
-                      disabled={!destination || isRouteLoading}
+                      disabled={
+                        !destination ||
+                        isRouteLoading ||
+                        (isLive &&
+                          (live.isSubmitting ||
+                            passengerName.trim().length < 1 ||
+                            passengerPhone.replace(/\D/g, '').length < 9))
+                      }
                       onClick={handleOrderTaxi}
                       className="w-full rounded-2xl bg-[#FCE000] py-3.5 px-4 text-base font-extrabold text-[#19191C] hover:bg-[#F2D600] active:scale-[0.99] disabled:bg-[#E5E5E8] disabled:text-[#8E8E93] transition-all min-h-[52px]"
                     >
                       {!destination
                         ? t.booking.enterDestinationBtn
-                        : isRouteLoading
+                        : live.isSubmitting
+                          ? lt.sending
+                          : isRouteLoading
                           ? t.booking.calculatingBtn
                           : `${t.booking.orderBtnPrefix} ${selectedTariffName} · ${formatSom(activePrice, lang)}`}
                     </button>
@@ -1128,6 +1398,10 @@ function TaxiWebsiteContent() {
                       </div>
                       <div className="h-10 w-10 rounded-full border-4 border-[#FCE000] border-t-[#19191C] animate-spin shrink-0" />
                     </div>
+
+                    {isLive && (
+                      <p className="text-sm text-[#76767A]">{lt.searchingHint}</p>
+                    )}
 
                     <div className="rounded-2xl bg-[#F7F7F8] p-4 space-y-2.5 text-sm">
                       <div className="flex items-center gap-2.5">
@@ -1217,6 +1491,17 @@ function TaxiWebsiteContent() {
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
+                          {isLive ? (
+                            <a
+                              href={`tel:${driverInfo.phone}`}
+                              aria-label={t.approaching.callDriverAria}
+                              title={lt.callDriver}
+                              className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FCE000] text-[#19191C] hover:bg-[#F2D600] transition-colors"
+                            >
+                              <Phone className="h-5 w-5" />
+                            </a>
+                          ) : (
+                          <>
                           <button
                             type="button"
                             onClick={() => setIsChatOpen(true)}
@@ -1233,6 +1518,8 @@ function TaxiWebsiteContent() {
                           >
                             <Phone className="h-5 w-5" />
                           </button>
+                          </>
+                          )}
                         </div>
                       </div>
 
@@ -1254,21 +1541,28 @@ function TaxiWebsiteContent() {
 
                       <button
                         type="button"
+                        disabled={isLive}
                         onClick={() => setIsPaymentOpen(true)}
-                        className="flex w-full items-center justify-between rounded-xl border border-black/8 px-3.5 py-2.5 text-xs font-semibold text-[#19191C] hover:bg-[#F7F7F8] transition-colors min-h-[44px]"
+                        className="flex w-full items-center justify-between rounded-xl border border-black/8 px-3.5 py-2.5 text-xs font-semibold text-[#19191C] hover:bg-[#F7F7F8] disabled:hover:bg-transparent transition-colors min-h-[44px]"
                       >
                         <span>
                           {t.approaching.paymentPrefix} {paymentSummary} ·{' '}
                           {formatSom(activePrice, lang)}
                         </span>
-                        <span className="text-[#76767A]">
-                          {t.booking.changePayment}
-                        </span>
+                        {!isLive && (
+                          <span className="text-[#76767A]">
+                            {t.booking.changePayment}
+                          </span>
+                        )}
                       </button>
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5">
-                      {ridePhase === 'approaching' ? (
+                      {isLive ? (
+                        <div className="flex items-center justify-center rounded-2xl bg-[#F4F4F6] px-3 py-2 text-center text-xs font-semibold text-[#19191C] min-h-[48px]">
+                          {ridePhase === 'approaching' ? lt.waitingDriverMove : lt.driverWillStart}
+                        </div>
+                      ) : ridePhase === 'approaching' ? (
                         <button
                           type="button"
                           onClick={() => setFastMode((f) => !f)}
@@ -1318,6 +1612,7 @@ function TaxiWebsiteContent() {
                           {t.inProgress.toPrefix} {destination?.label}
                         </p>
                       </div>
+                      {!isLive && (
                       <button
                         type="button"
                         onClick={() => setFastMode((f) => !f)}
@@ -1330,6 +1625,7 @@ function TaxiWebsiteContent() {
                         <FastForward className="h-3.5 w-3.5" />
                         {fastMode ? 'x3' : t.inProgress.accelerate}
                       </button>
+                      )}
                     </div>
 
                     <div className="space-y-1.5">
@@ -1362,6 +1658,15 @@ function TaxiWebsiteContent() {
                           </div>
                         </div>
                       </div>
+                      {isLive ? (
+                        <a
+                          href={`tel:${driverInfo.phone}`}
+                          aria-label={t.approaching.callDriverAria}
+                          className="flex h-10 w-10 items-center justify-center rounded-xl bg-white border border-black/10 text-[#19191C] hover:bg-[#FCE000]"
+                        >
+                          <Phone className="h-4 w-4" />
+                        </a>
+                      ) : (
                       <button
                         type="button"
                         onClick={() => setIsChatOpen(true)}
@@ -1370,6 +1675,7 @@ function TaxiWebsiteContent() {
                       >
                         <MessageSquare className="h-4 w-4" />
                       </button>
+                      )}
                     </div>
                   </div>
 
@@ -1940,6 +2246,8 @@ function TaxiWebsiteContent() {
           });
         }}
         lang={lang}
+        hideCards={isLive}
+        cardsUnavailableNote={lt.cardsUnavailable}
       />
 
       <DriverChatModal
