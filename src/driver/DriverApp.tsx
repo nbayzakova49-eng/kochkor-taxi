@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {driverLoginEmail, errorTextRu, getSupabase} from '../lib/supabase';
 import {formatSom} from '../data/tariffs';
+import {splitFare} from '../config';
 import {beep} from '../lib/beep';
 
 type OrderStatus = 'searching' | 'accepted' | 'arrived' | 'in_progress' | 'completed' | 'cancelled';
@@ -59,6 +60,8 @@ interface DriverMe {
   active_order: ActiveOrder | null;
   today_completed: number;
   today_earned: number;
+  /** 20% службе с завершённых сегодня поездок (нужно передать в службу) */
+  today_org_fee?: number;
 }
 
 const POLL_MS = 4000;
@@ -68,7 +71,10 @@ const TARIFF_NAMES: Record<string, string> = {
   economy: 'Эконом',
   comfort: 'Комфорт',
   comfort_plus: 'Комфорт+',
-  business: 'Бизнес',
+  together: 'Вместе',
+  cargo: 'Грузотакси',
+  food: 'Доставка еды',
+  business: 'Бизнес (старый тариф)',
 };
 
 const PREF_NAMES: Record<string, string> = {
@@ -441,7 +447,12 @@ function DriverHome({supabase}: {supabase: SupabaseClient}) {
           </div>
           <div className="rounded-2xl bg-[#F7F7F8] p-3">
             <div className="text-xl font-extrabold tabular-nums">{formatSom(me.today_earned)}</div>
-            <div className="text-xs text-[#76767A]">заработано сегодня</div>
+            <div className="text-xs text-[#76767A]">ваши 80% и чаевые сегодня</div>
+            {me.today_org_fee != null && me.today_org_fee > 0 && (
+              <div className="mt-1 text-[11px] font-semibold text-[#B45309]">
+                службе 20%: {formatSom(me.today_org_fee)}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -461,7 +472,12 @@ function DriverHome({supabase}: {supabase: SupabaseClient}) {
               {active.status === 'arrived' && 'Ожидаете пассажира'}
               {active.status === 'in_progress' && 'В пути'}
             </span>
-            <span className="text-lg font-extrabold tabular-nums">{formatSom(active.price)}</span>
+            <span className="text-right">
+              <span className="block text-lg font-extrabold tabular-nums">{formatSom(active.price)}</span>
+              <span className="block text-[11px] text-[#76767A] tabular-nums">
+                вам {formatSom(splitFare(active.price).driver)} · службе {formatSom(splitFare(active.price).org)}
+              </span>
+            </span>
           </div>
 
           <OrderRoute order={active} />
@@ -518,7 +534,7 @@ function DriverHome({supabase}: {supabase: SupabaseClient}) {
           )}
           {active.status === 'in_progress' && (
             <BigButton busy={busyId === active.id} onClick={() => run(active.id, 'driver_advance_order', {p_order_id: active.id, p_status: 'completed'})}>
-              <CheckCircle2 className="h-5 w-5" /> Завершить · получить {formatSom(active.price)}
+              <CheckCircle2 className="h-5 w-5" /> Завершить · взять с клиента {formatSom(active.price)}
             </BigButton>
           )}
 
@@ -575,7 +591,12 @@ function DriverHome({supabase}: {supabase: SupabaseClient}) {
                     <span className="text-[#76767A]"> · до клиента {km(o.distance_to_pickup_m)}</span>
                   )}
                 </span>
-                <span className="text-lg font-extrabold tabular-nums">{formatSom(o.price)}</span>
+                <span className="text-right">
+                  <span className="block text-lg font-extrabold tabular-nums">{formatSom(o.price)}</span>
+                  <span className="block text-[11px] text-[#76767A] tabular-nums">
+                    вам {formatSom(splitFare(o.price).driver)}
+                  </span>
+                </span>
               </div>
               <OrderRoute order={o} />
               <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#76767A]">

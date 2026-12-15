@@ -121,11 +121,15 @@ function buildSystemInstruction(
     '',
     'Service facts (always quote prices in Kyrgyzstani Som / сом / KGS):',
     '- Service area: с. Кочкор (центр) and surrounding villages across Kochkor District (Сары-Булак, Чолпон, Көк-Жар, Кара-Суу, Орток, Семиз-Бел, Кара-Тоо, Ак-Жар, Теңдик, Шамшы, Ормон-Хан, Ак-Кыя, etc.).',
-    '- Tariffs & pricing:',
+    '- Services & pricing:',
     '  1. Эконом (Economy): base 70 сом, 18 сом/km, 2 сом/min, minimum fare 90 сом, 4 seats, ~3 min ETA.',
-    '  2. Комфорт (Comfort): base 100 сом, 24 сом/km, 3 сом/min, minimum fare 130 сом, 4 seats, ~4 min ETA.',
-    '  3. Комфорт+ (Comfort+): base 140 сом, 30 сом/km, 4 сом/min, minimum fare 180 сом, 4 seats, ~5 min ETA.',
-    '  4. Бизнес (Business): base 220 сом, 42 сом/km, 5 сом/min, minimum fare 280 сом, 4 seats, ~6 min ETA.',
+    '  2. Вместе (Together, shared ride): price per seat — base 40 сом, 9 сом/km, 1 сом/min, minimum 50 сом per seat.',
+    '  3. Комфорт (Comfort): base 100 сом, 24 сом/km, 3 сом/min, minimum fare 130 сом, 4 seats, ~4 min ETA.',
+    '  4. Комфорт+ (Comfort+): base 140 сом, 30 сом/km, 4 сом/min, minimum fare 180 сом, 4 seats, ~5 min ETA.',
+    '  5. Грузотакси (Cargo taxi: Porter, Gazelle): base 300 сом, 35 сом/km, 5 сом/min, minimum fare 400 сом. Describe the cargo in the order comment.',
+    '  6. Доставка еды (Food delivery from cafés and shops): base 80 сом, 15 сом/km, minimum fare 100 сом. Write the café and the order in the comment.',
+    '- Fare split: 20% of every fare goes to the service (organization), 80% to the driver; tips go fully to the driver.',
+    '- Dispatcher phone and WhatsApp: +996 772 244 459.',
     '- Extra ride options (Пожелания):',
     '  - Детское кресло / Балдар отургучу / Child seat: +80 сом',
     '  - Перевозка питомца / Жаныбар алып жүрүү / Pet transport: +50 сом',
@@ -158,7 +162,7 @@ function buildSystemInstruction(
 // ---------------------------------------------------------------------------
 const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
 const SUPABASE_SECRET_KEY = (process.env.SUPABASE_SECRET_KEY || '').trim();
-const TARIFF_IDS = ['economy', 'comfort', 'comfort_plus', 'business'];
+const TARIFF_IDS = ['economy', 'together', 'comfort', 'comfort_plus', 'cargo', 'food'];
 
 let supabaseAdmin: SupabaseClient | null = null;
 function getSupabaseAdmin(): SupabaseClient | null {

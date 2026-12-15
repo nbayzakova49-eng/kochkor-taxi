@@ -39,6 +39,14 @@ insert into public.tariffs (id, base_fare, per_km, per_min, min_fare) values
   ('business', 220, 42, 5, 280)
 on conflict (id) do nothing;
 
+-- Новые услуги. «Бизнес» остаётся в таблице только для старых заказов:
+-- новые заказы по нему не принимаются (см. public._tariff_ids()).
+insert into public.tariffs (id, base_fare, per_km, per_min, min_fare) values
+  ('together', 40, 9, 1, 50),      -- «Вместе»: цена за одно место
+  ('cargo', 300, 35, 5, 400),      -- «Грузотакси»: Портер, Газель
+  ('food', 80, 15, 0, 100)         -- «Доставка еды»
+on conflict (id) do nothing;
+
 create table if not exists public.drivers (
   id uuid primary key references public.profiles (id) on delete cascade,
   car_model text not null check (char_length(car_model) between 1 and 60),
@@ -213,6 +221,24 @@ returns text language sql immutable as $$
   select regexp_replace(coalesce(p, ''), '[^0-9+]', '', 'g');
 $$;
 
+-- Тарифы, по которым принимаются новые заказы и работают водители.
+create or replace function public._tariff_ids()
+returns text[]
+language sql
+immutable
+as $$
+  select array['economy', 'together', 'comfort', 'comfort_plus', 'cargo', 'food'];
+$$;
+
+-- Доля службы с каждого заказа (20%). Остальное (80%) и чаевые — водителю.
+create or replace function public._org_fee(p_price int)
+returns int
+language sql
+immutable
+as $$
+  select round(coalesce(p_price, 0) * 0.20)::int;
+$$;
+
 -- Нижняя граница цены: считаем по прямой (реальная дорога всегда длиннее),
 -- поэтому честная цена из приложения никогда не будет ниже. Защищает от
 -- подмены цены на «1 сом».
@@ -283,7 +309,7 @@ begin
   if not public._in_country(p_dest_lat, p_dest_lng) then
     raise exception 'destination_outside_area';
   end if;
-  if p_tariff_id not in ('economy', 'comfort', 'comfort_plus', 'business') then
+  if not (p_tariff_id = any (public._tariff_ids())) then
     raise exception 'bad_tariff';
   end if;
   if not (coalesce(p_preferences, '{}') <@ array['child_seat', 'pet', 'ac', 'silent', 'trunk']) then
@@ -559,9 +585,14 @@ begin
     'today_completed', (select count(*) from public.orders
                          where driver_id = v_uid and status = 'completed'
                            and finished_at > date_trunc('day', now())),
-    'today_earned', (select coalesce(sum(price + tip), 0) from public.orders
+    -- Заработок водителя: 80% от цены поездки плюс чаевые.
+    'today_earned', (select coalesce(sum(price - public._org_fee(price) + tip), 0)
+                      from public.orders
                       where driver_id = v_uid and status = 'completed'
-                        and finished_at > date_trunc('day', now()))
+                        and finished_at > date_trunc('day', now())),
+    'today_org_fee', (select coalesce(sum(public._org_fee(price)), 0) from public.orders
+                       where driver_id = v_uid and status = 'completed'
+                         and finished_at > date_trunc('day', now()))
   );
 end;
 $$;
@@ -783,7 +814,15 @@ begin
                              and finished_at > date_trunc('day', now())),
       'today_revenue', (select coalesce(sum(price), 0) from public.orders
                          where status = 'completed'
-                           and finished_at > date_trunc('day', now()))
+                           and finished_at > date_trunc('day', now())),
+      -- 20% службе, 80% водителям (чаевые целиком водителям).
+      'today_org_fee', (select coalesce(sum(public._org_fee(price)), 0) from public.orders
+                         where status = 'completed'
+                           and finished_at > date_trunc('day', now())),
+      'today_drivers_share', (select coalesce(sum(price - public._org_fee(price) + tip), 0)
+                               from public.orders
+                               where status = 'completed'
+                                 and finished_at > date_trunc('day', now()))
     )
   );
 end;
@@ -905,7 +944,7 @@ as $$
 begin
   perform public._require_role('dispatcher');
   if p_tariff_ids is null or cardinality(p_tariff_ids) = 0
-     or not (p_tariff_ids <@ array['economy', 'comfort', 'comfort_plus', 'business']) then
+     or not (p_tariff_ids <@ public._tariff_ids()) then
     raise exception 'bad_tariff';
   end if;
   update public.drivers
@@ -919,6 +958,60 @@ begin
   if not found then
     raise exception 'driver_not_found';
   end if;
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Добавление водителя без сервера (для бесплатного хостинга GitHub Pages).
+-- Запускается ТОЛЬКО вручную в Supabase → SQL Editor, из приложения
+-- недоступна. Сначала создайте пользователя: Authentication → Users →
+-- Add user → email «996XXXXXXXXX@driver.vput.kg» (номер водителя),
+-- пароль, галочка Auto Confirm User. Затем, например:
+--   select public.admin_make_driver('0700123456', 'Азамат Токтосунов',
+--          'Toyota Camry', 'Белый', '01KG123ABC', array['economy','comfort']);
+-- ---------------------------------------------------------------------
+create or replace function public.admin_make_driver(
+  p_phone text,
+  p_full_name text,
+  p_car_model text,
+  p_car_color text,
+  p_plate_number text,
+  p_tariff_ids text[] default array['economy']
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_digits text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  v_uid uuid;
+begin
+  if char_length(v_digits) = 10 and left(v_digits, 1) = '0' then
+    v_digits := '996' || substr(v_digits, 2);
+  end if;
+  if char_length(v_digits) not between 9 and 15 then
+    raise exception 'bad_phone';
+  end if;
+  if p_tariff_ids is null or cardinality(p_tariff_ids) = 0
+     or not (p_tariff_ids <@ public._tariff_ids()) then
+    raise exception 'bad_tariff';
+  end if;
+  select id into v_uid from auth.users where email = v_digits || '@driver.vput.kg';
+  if v_uid is null then
+    raise exception 'Сначала создайте пользователя %@driver.vput.kg в Authentication → Users', v_digits;
+  end if;
+  insert into public.profiles (id, role, full_name, phone)
+  values (v_uid, 'driver', left(trim(p_full_name), 80), '+' || v_digits)
+  on conflict (id) do update
+    set role = 'driver', full_name = excluded.full_name, phone = excluded.phone;
+  insert into public.drivers (id, car_model, car_color, plate_number, tariff_ids)
+  values (v_uid, left(trim(p_car_model), 60), left(trim(coalesce(p_car_color, '')), 30),
+          upper(left(trim(p_plate_number), 15)), p_tariff_ids)
+  on conflict (id) do update
+    set car_model = excluded.car_model, car_color = excluded.car_color,
+        plate_number = excluded.plate_number, tariff_ids = excluded.tariff_ids;
+  return v_uid;
 end;
 $$;
 

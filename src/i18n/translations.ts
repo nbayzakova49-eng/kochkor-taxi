@@ -104,6 +104,7 @@ export interface SiteTranslation {
     preferencesBtn: string;
     fromPricePrefix: string;
     seatsUnit: string;
+    perSeatUnit: string;
     minUnit: string;
     changePayment: string;
     enterDestinationBtn: string;
@@ -333,6 +334,7 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       preferencesBtn: 'Каалоолор',
       fromPricePrefix: 'баштап',
       seatsUnit: 'орун',
+      perSeatUnit: 'бир орун',
       minUnit: 'мүн',
       changePayment: 'Өзгөртүү',
       enterDestinationBtn: 'Бара турган даректи көрсөтүңүз',
@@ -388,11 +390,11 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
     highlights: [
       {title: '90 сомдон', subtitle: 'Кочкор айылы ичиндеги эң төмөнкү баа'},
       {title: '3–6 мүн', subtitle: 'Унаанын орточо келүү убактысы'},
-      {title: '4 класс', subtitle: 'Экономдон тартып жол тандабастарга чейин'},
-      {title: 'Нак и карта', subtitle: 'Сом, Элкарт, Visa жана QR төлөм'},
+      {title: '6 кызмат', subtitle: 'Такси, «Бирге», жүк такси, тамак жеткирүү'},
+      {title: 'Нак жана QR', subtitle: 'Сом накталай же MBank / Элсом QR'},
     ],
     tariffsSection: {
-      title: 'Тарифтер жана унаа класстары',
+      title: 'Тарифтер жана кызматтар',
       subtitle:
         'Баа километрге жана жолдогу убакытка жараша сом менен ачык эсептелет. Кочкордун борборундагы иштерден тартып коңшу айылдарга чейин ылайыктуу унааны тандаңыз.',
       fromPrefix: 'баштап',
@@ -423,7 +425,7 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
         {
           stepLabel: '03. Ачык эсептешүү',
           title: 'Накталай же накталай эмес төлөңүз',
-          body: 'Накталай сом (кайтарым тандоосу менен), Элкарт жана Visa карталары, ошондой эле MBank / Элсом QR которуулары кабыл алынат.',
+          body: 'Накталай сом (кайтарым тандоосу менен) жана MBank / Элсом QR которуулары кабыл алынат. Карта менен төлөө кийинчерээк кошулат.',
         },
       ],
       ctaBtn: 'Такси чакырууга өтүү',
@@ -436,10 +438,10 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       cashDesc:
         'Жеткенден кийин айдоочуга төлөңүз. Айдоочу майда акча даярдап алышы үчүн 500, 1 000 же 2 000 сомдон кайтарым керектигин алдын ала белгилеңиз.',
       cashBtn: 'Накталайды тандоо',
-      cardTitle: 'Элкарт, Visa же QR аркылуу',
+      cardTitle: 'MBank же Элсом QR аркылуу',
       cardDesc:
-        'Автоматтык төлөм үчүн Элкарт, Visa же Mastercard картасын байлаңыз же сапар аяктаганда MBank жана Элсом QR-коду менен төлөңүз.',
-      cardBtn: 'Карта же QR жөндөө',
+        'Сапар аяктаганда айдоочуга MBank же Элсом QR-коду менен которуңуз. Ар бир буйрутманын 20% кызматка, 80% айдоочуга түшөт. Картадан автоматтык төлөм кийинчерээк кошулат.',
+      cardBtn: 'QR төлөмдү тандоо',
     },
     footer: {
       subtitle:
@@ -565,6 +567,11 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
         subtitle: 'Кочкор району боюнча тез келүү',
         carModels: ['Ак Honda Fit', 'Күмүш Toyota Passo', 'Ак Daewoo Nexia'],
       },
+      together: {
+        name: "Бирге",
+        subtitle: "Башка жүргүнчүлөр менен жолдош сапар — бир орун үчүн баа",
+        carModels: ["Жолдош унаа"],
+      },
       comfort: {
         name: 'Комфорт',
         subtitle: 'Айылдар аралык сапарлар үчүн кенен салон',
@@ -579,14 +586,15 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
           'Күңүрт боз Kia Sportage',
         ],
       },
-      business: {
-        name: 'Бизнес',
-        subtitle: 'Өкүлчүлүктүү седан же жол тандабас',
-        carModels: [
-          'Кара Mercedes-Benz E-Class',
-          'Кара Toyota Land Cruiser Prado',
-          'Кара Lexus RX',
-        ],
+      cargo: {
+        name: "Жүк такси",
+        subtitle: "Портер, Газель — көчүү, курулуш материалдары, эмерек",
+        carModels: ["Hyundai Porter", "ГАЗель", "Kia Bongo"],
+      },
+      food: {
+        name: "Тамак жеткирүү",
+        subtitle: "Кочкордогу кафе жана дүкөндөрдөн эшигиңизге чейин",
+        carModels: ["Жеңил унаадагы курьер"],
       },
     },
     preferences: {
@@ -638,6 +646,7 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       preferencesBtn: 'Пожелания',
       fromPricePrefix: 'от',
       seatsUnit: 'мест',
+      perSeatUnit: 'за место',
       minUnit: 'мин',
       changePayment: 'Изменить',
       enterDestinationBtn: 'Укажите пункт назначения',
@@ -693,11 +702,11 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
     highlights: [
       {title: 'от 90 сом', subtitle: 'Минимальная поездка по с. Кочкор'},
       {title: '3–6 мин', subtitle: 'Среднее время подачи машины'},
-      {title: '4 класса', subtitle: 'От эконома до внедорожников'},
-      {title: 'Нал и безнал', subtitle: 'Сомы, Элкарт, Visa и QR-оплата'},
+      {title: '6 услуг', subtitle: 'Такси, «Вместе», грузотакси, доставка еды'},
+      {title: 'Нал и QR', subtitle: 'Сомы наличными или QR MBank / Элсом'},
     ],
     tariffsSection: {
-      title: 'Тарифы и классы автомобилей',
+      title: 'Тарифы и услуги',
       subtitle:
         'Стоимость рассчитывается прозрачно по километражу и времени поездки в сомах. Вы можете выбрать класс авто под любые задачи — от дел в центре Кочкора до выезда в соседние сёла.',
       fromPrefix: 'от',
@@ -728,7 +737,7 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
         {
           stepLabel: '03. Прозрачный расчёт',
           title: 'Оплатите наличными или безналично',
-          body: 'Поддерживаются наличные сомы с выбором сдачи, карты Элкарт и Visa, а также переводы по QR (MBank / Элсом).',
+          body: 'Принимаются наличные сомы с выбором сдачи и переводы по QR (MBank / Элсом). Оплата картой появится позже.',
         },
       ],
       ctaBtn: 'Перейти к заказу такси',
@@ -741,10 +750,10 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       cashDesc:
         'Оплачивайте поездку водителю после прибытия. Заранее укажите, с какой купюры понадобится сдача — 500, 1 000 или 2 000 сом, чтобы водитель подготовил размен.',
       cashBtn: 'Выбрать наличные',
-      cardTitle: 'Картой Элкарт, Visa или по QR',
+      cardTitle: 'По QR: MBank или Элсом',
       cardDesc:
-        'Привяжите банковскую карту Элкарт, Visa или Mastercard для автоматического списания либо выберите оплату по QR-коду через MBank и Элсом по завершении маршрута.',
-      cardBtn: 'Настроить карту или QR',
+        'Оплатите водителю по QR-коду через MBank или Элсом по завершении маршрута. С каждого заказа 20% получает служба, 80% — водитель. Автоматическая оплата картой появится позже.',
+      cardBtn: 'Выбрать оплату по QR',
     },
     footer: {
       subtitle:
@@ -870,6 +879,11 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
         subtitle: 'Быстрая подача по Кочкорскому району',
         carModels: ['Белый Honda Fit', 'Серебристый Toyota Passo', 'Белый Daewoo Nexia'],
       },
+      together: {
+        name: "Вместе",
+        subtitle: "Попутная поездка с другими пассажирами — цена за одно место",
+        carModels: ["Попутный автомобиль"],
+      },
       comfort: {
         name: 'Комфорт',
         subtitle: 'Просторный салон для поездок между сёлами',
@@ -884,14 +898,15 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
           'Тёмно-серый Kia Sportage',
         ],
       },
-      business: {
-        name: 'Бизнес',
-        subtitle: 'Представительский седан или кроссовер',
-        carModels: [
-          'Чёрный Mercedes-Benz E-Class',
-          'Чёрный Toyota Land Cruiser Prado',
-          'Чёрный Lexus RX',
-        ],
+      cargo: {
+        name: "Грузотакси",
+        subtitle: "Портер, Газель — переезд, стройматериалы, мебель",
+        carModels: ["Hyundai Porter", "ГАЗель", "Kia Bongo"],
+      },
+      food: {
+        name: "Доставка еды",
+        subtitle: "Из кафе и магазинов Кочкора до вашей двери",
+        carModels: ["Курьер на легковом авто"],
       },
     },
     preferences: {
@@ -943,6 +958,7 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       preferencesBtn: 'Options',
       fromPricePrefix: 'from',
       seatsUnit: 'seats',
+      perSeatUnit: 'per seat',
       minUnit: 'min',
       changePayment: 'Change',
       enterDestinationBtn: 'Enter destination',
@@ -998,11 +1014,11 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
     highlights: [
       {title: 'from 90 KGS', subtitle: 'Minimum fare within Kochkor village'},
       {title: '3–6 min', subtitle: 'Average vehicle arrival time'},
-      {title: '4 classes', subtitle: 'From Economy sedans to SUVs'},
-      {title: 'Cash & Card', subtitle: 'Som cash, Elkart, Visa, and QR'},
+      {title: '6 services', subtitle: 'Taxi, Together, cargo taxi, food delivery'},
+      {title: 'Cash & QR', subtitle: 'Som cash or MBank / Elsom QR'},
     ],
     tariffsSection: {
-      title: 'Tariffs & Vehicle Classes',
+      title: 'Tariffs & Services',
       subtitle:
         'Fares are calculated transparently in Kyrgyzstani Som by distance and travel time. Pick the right class for errands in central Kochkor or inter-village trips.',
       fromPrefix: 'from',
@@ -1033,7 +1049,7 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
         {
           stepLabel: '03. Flexible payment',
           title: 'Pay by cash or cashless methods',
-          body: 'Supports cash in som with change selection, Elkart & Visa cards, and instant QR transfers via MBank or Elsom.',
+          body: 'Accepts cash in som with change selection and QR transfers via MBank or Elsom. Card payment is coming later.',
         },
       ],
       ctaBtn: 'Go to ride booking',
@@ -1046,10 +1062,10 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       cashDesc:
         'Pay your driver directly upon arrival. Let the driver know in advance if you need change for a 500, 1,000, or 2,000 som note.',
       cashBtn: 'Choose cash',
-      cardTitle: 'Elkart, Visa, or QR Pay',
+      cardTitle: 'MBank or Elsom QR',
       cardDesc:
-        'Link an Elkart, Visa, or Mastercard for automatic checkout, or scan to pay via MBank and Elsom QR codes at drop-off.',
-      cardBtn: 'Configure card or QR',
+        'Pay the driver by MBank or Elsom QR code at drop-off. From every order, 20% goes to the service and 80% to the driver. Automatic card payment will be added later.',
+      cardBtn: 'Choose QR payment',
     },
     footer: {
       subtitle:
@@ -1175,6 +1191,11 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
         subtitle: 'Quick pickup across Kochkor District',
         carModels: ['White Honda Fit', 'Silver Toyota Passo', 'White Daewoo Nexia'],
       },
+      together: {
+        name: "Together",
+        subtitle: "Shared ride with other passengers — price per seat",
+        carModels: ["Shared car"],
+      },
       comfort: {
         name: 'Comfort',
         subtitle: 'Spacious cabin for inter-village rides',
@@ -1189,14 +1210,15 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
           'Dark grey Kia Sportage',
         ],
       },
-      business: {
-        name: 'Business',
-        subtitle: 'Executive sedan or SUV',
-        carModels: [
-          'Black Mercedes-Benz E-Class',
-          'Black Toyota Land Cruiser Prado',
-          'Black Lexus RX',
-        ],
+      cargo: {
+        name: "Cargo taxi",
+        subtitle: "Porter, Gazelle — moving, building materials, furniture",
+        carModels: ["Hyundai Porter", "GAZelle", "Kia Bongo"],
+      },
+      food: {
+        name: "Food delivery",
+        subtitle: "From Kochkor cafés and shops to your door",
+        carModels: ["Courier by car"],
       },
     },
     preferences: {
