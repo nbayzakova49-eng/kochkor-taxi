@@ -1,9 +1,12 @@
+import economyImg from '../assets/images/tariff_economy_1797081069542.jpg';
+import comfortImg from '../assets/images/tariff_comfort_1797081070738.jpg';
+import comfortPlusImg from '../assets/images/tariff_comfort_plus_1797081070067.jpg';
+import driverAvatarImg from '../assets/images/driver_avatar_1797081070572.jpg';
 import {Language, TRANSLATIONS} from '../i18n/translations';
 import {
   DriverInfo,
   LatLngPoint,
   RidePreference,
-  SavedCard,
   Tariff,
   TariffId,
 } from '../types/taxi';
@@ -24,9 +27,24 @@ export const TARIFFS: Tariff[] = [
     minFare: 90,
     etaMins: 3,
     seats: 4,
-    imageUrl: '/src/assets/images/tariff_economy_1797081069542.jpg',
+    kind: 'ride',
+    imageUrl: economyImg,
     carModels: ['Белый Honda Fit', 'Серебристый Toyota Passo', 'Белый Daewoo Nexia'],
     accentColor: '#FCE000',
+  },
+  {
+    id: 'together',
+    name: 'Вместе',
+    subtitle: 'Попутная поездка с другими пассажирами — цена за одно место',
+    baseFare: 40,
+    perKm: 9,
+    perMin: 1,
+    minFare: 50,
+    etaMins: 10,
+    seats: 1,
+    kind: 'ride',
+    carModels: ['Попутный автомобиль'],
+    accentColor: '#16A34A',
   },
   {
     id: 'comfort',
@@ -38,7 +56,8 @@ export const TARIFFS: Tariff[] = [
     minFare: 130,
     etaMins: 4,
     seats: 4,
-    imageUrl: '/src/assets/images/tariff_comfort_1797081070738.jpg',
+    kind: 'ride',
+    imageUrl: comfortImg,
     carModels: ['Белый Toyota Camry', 'Серый Hyundai Sonata', 'Белый Kia K5'],
     accentColor: '#19191C',
   },
@@ -52,23 +71,38 @@ export const TARIFFS: Tariff[] = [
     minFare: 180,
     etaMins: 5,
     seats: 4,
-    imageUrl: '/src/assets/images/tariff_comfort_plus_1797081070067.jpg',
+    kind: 'ride',
+    imageUrl: comfortPlusImg,
     carModels: ['Серебристый Toyota Camry 70', 'Серый Lexus ES', 'Тёмно-серый Kia Sportage'],
     accentColor: '#374151',
   },
   {
-    id: 'business',
-    name: 'Бизнес',
-    subtitle: 'Представительский седан или кроссовер',
-    baseFare: 220,
-    perKm: 42,
+    id: 'cargo',
+    name: 'Грузотакси',
+    subtitle: 'Портер, Газель — переезд, стройматериалы, мебель',
+    baseFare: 300,
+    perKm: 35,
     perMin: 5,
-    minFare: 280,
-    etaMins: 6,
-    seats: 4,
-    imageUrl: '/src/assets/images/tariff_business_1797081069934.jpg',
-    carModels: ['Чёрный Mercedes-Benz E-Class', 'Чёрный Toyota Land Cruiser Prado', 'Чёрный Lexus RX'],
-    accentColor: '#111827',
+    minFare: 400,
+    etaMins: 15,
+    seats: 2,
+    kind: 'cargo',
+    carModels: ['Hyundai Porter', 'ГАЗель', 'Kia Bongo'],
+    accentColor: '#B45309',
+  },
+  {
+    id: 'food',
+    name: 'Доставка еды',
+    subtitle: 'Из кафе и магазинов Кочкора до вашей двери',
+    baseFare: 80,
+    perKm: 15,
+    perMin: 0,
+    minFare: 100,
+    etaMins: 30,
+    seats: 0,
+    kind: 'delivery',
+    carModels: ['Курьер на легковом авто'],
+    accentColor: '#DC2626',
   },
 ];
 
@@ -78,21 +112,6 @@ export const RIDE_PREFERENCES: RidePreference[] = [
   {id: 'ac', label: 'Кондиционер', priceDelta: 0},
   {id: 'silent', label: 'Молчаливый водитель', priceDelta: 0},
   {id: 'trunk', label: 'Пустой багажник', priceDelta: 0},
-];
-
-export const DEFAULT_SAVED_CARDS: SavedCard[] = [
-  {
-    id: 'card_elkart_4242',
-    brand: 'Элкарт',
-    last4: '4242',
-    expiry: '08/28',
-  },
-  {
-    id: 'card_visa_8819',
-    brand: 'Visa',
-    last4: '8819',
-    expiry: '11/27',
-  },
 ];
 
 const DRIVER_NAMES = [
@@ -123,7 +142,7 @@ export function createDriverForTariff(
     carModel,
     carColor,
     plateNumber: PLATES[idx % PLATES.length],
-    avatarUrl: '/src/assets/images/driver_avatar_1797081070572.jpg',
+    avatarUrl: driverAvatarImg,
     phone: '+996 (700) 555-148',
   };
 }

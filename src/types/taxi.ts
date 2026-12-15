@@ -10,7 +10,16 @@ export interface LocationPoint {
   coords: LatLngPoint;
 }
 
-export type TariffId = 'economy' | 'comfort' | 'comfort_plus' | 'business';
+export type TariffId =
+  | 'economy'
+  | 'together'
+  | 'comfort'
+  | 'comfort_plus'
+  | 'cargo'
+  | 'food';
+
+/** Вид услуги: поездка, перевозка груза или доставка */
+export type ServiceKind = 'ride' | 'cargo' | 'delivery';
 
 export interface Tariff {
   id: TariffId;
@@ -22,7 +31,9 @@ export interface Tariff {
   minFare: number;
   etaMins: number;
   seats: number;
-  imageUrl: string;
+  /** Фото машины; если пусто — показывается иконка */
+  imageUrl?: string;
+  kind: ServiceKind;
   carModels: string[];
   accentColor: string;
 }
@@ -67,7 +78,8 @@ export type RidePhase =
   | 'approaching'
   | 'arrived'
   | 'in_progress'
-  | 'completed';
+  | 'completed'
+  | 'sent';
 
 export interface ChatMessage {
   id: string;

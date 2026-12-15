@@ -6,6 +6,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // На GitHub Pages сайт открывается из подпапки /<репозиторий>/
+    base: process.env.VITE_BASE || '/',
     plugins: [
       react(),
       tailwindcss(),

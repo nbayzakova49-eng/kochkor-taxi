@@ -1,7 +1,6 @@
 import type {
   CashChangeOption,
   PaymentSelection,
-  SavedCard,
   TariffId,
 } from '../types/taxi';
 
@@ -52,7 +51,6 @@ export function formatDuration(millis: number, lang: Language): string {
 
 export function formatPaymentSummary(
   selection: PaymentSelection,
-  savedCards: SavedCard[],
   lang: Language
 ): string {
   const t = TRANSLATIONS[lang];
@@ -66,9 +64,7 @@ export function formatPaymentSummary(
   if (selection.type === 'qr') {
     return t.paymentSummary.qr;
   }
-  const card =
-    savedCards.find((c) => c.id === selection.cardId) ?? savedCards[0];
-  return card ? `${card.brand} •••• ${card.last4}` : t.paymentSummary.cardFallback;
+  return t.paymentSummary.cardFallback;
 }
 
 export interface SiteTranslation {
@@ -104,6 +100,7 @@ export interface SiteTranslation {
     preferencesBtn: string;
     fromPricePrefix: string;
     seatsUnit: string;
+    perSeatUnit: string;
     minUnit: string;
     changePayment: string;
     enterDestinationBtn: string;
@@ -225,8 +222,45 @@ export interface SiteTranslation {
     followOnTitle: string;
     followOffTitle: string;
   };
+  whatsappOrder: {
+    nameLabel: string;
+    namePlaceholder: string;
+    phoneLabel: string;
+    phonePlaceholder: string;
+    phoneError: string;
+    notConfigured: string;
+    orderBtnPrefix: string;
+    hint: string;
+    sentTitle: string;
+    sentText: string;
+    resendBtn: string;
+    callBtn: string;
+    newOrderBtn: string;
+    msgTitle: string;
+    msgFrom: string;
+    msgTo: string;
+    msgTariff: string;
+    msgPrice: string;
+    msgDistance: string;
+    msgPrefs: string;
+    msgPayment: string;
+    msgName: string;
+    msgPhone: string;
+    msgMapPoint: string;
+    commentLabel: string;
+    commentPlaceholderRide: string;
+    commentPlaceholderCargo: string;
+    commentPlaceholderFood: string;
+    msgComment: string;
+    splitTitle: string;
+    splitOrg: string;
+    splitDriver: string;
+    msgSplit: string;
+  };
   paymentModal: {
     title: string;
+    cardTitle: string;
+    cardSubtitle: string;
     closeAria: string;
     cashlessSection: string;
     autoDebitPrefix: string;
@@ -309,7 +343,7 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       eyebrow: 'Кочкор району · Нарын облусу · Сом менен төлөм',
       title: 'Кочкор району боюнча онлайн такси чакыруу',
       subtitle:
-        'Алуу жана баруу даректерин белгилеп, сом менен баасын салыштырыңыз жана унаанын келишин картадан түз убакытта көзөмөлдөңүз.',
+        "Алуу жана баруу даректерин белгилеп, баасын сом менен салыштырыңыз — буйрутма WhatsApp аркылуу диспетчерге түз жөнөтүлөт. Такси, жүк такси жана тамак жеткирүү.",
     },
     booking: {
       title: 'Сапарды тариздөө',
@@ -326,6 +360,7 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       preferencesBtn: 'Каалоолор',
       fromPricePrefix: 'баштап',
       seatsUnit: 'орун',
+      perSeatUnit: 'бир орун',
       minUnit: 'мүн',
       changePayment: 'Өзгөртүү',
       enterDestinationBtn: 'Бара турган даректи көрсөтүңүз',
@@ -374,13 +409,13 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       doneBtn: 'Даяр',
     },
     highlights: [
-      {title: '90 сомдон', subtitle: 'Кочкор айылы ичиндеги эң төмөнкү баа'},
-      {title: '3–6 мүн', subtitle: 'Унаанын орточо келүү убактысы'},
-      {title: '4 класс', subtitle: 'Экономдон тартып жол тандабастарга чейин'},
-      {title: 'Нак и карта', subtitle: 'Сом, Элкарт, Visa жана QR төлөм'},
+      {title: "90 сомдон", subtitle: "Кочкор айылы ичиндеги эң төмөнкү баа"},
+      {title: "WhatsApp", subtitle: "Буйрутма диспетчерге бир баскыч менен"},
+      {title: "6 кызмат", subtitle: "Такси, «Бирге», жүк такси, тамак жеткирүү"},
+      {title: "Нак жана карта", subtitle: "Сом, Элкарт, Visa жана QR төлөм"},
     ],
     tariffsSection: {
-      title: 'Тарифтер жана унаа класстары',
+      title: "Тарифтер жана кызматтар",
       subtitle:
         'Баа километрге жана жолдогу убакытка жараша сом менен ачык эсептелет. Кочкордун борборундагы иштерден тартып коңшу айылдарга чейин ылайыктуу унааны тандаңыз.',
       fromPrefix: 'баштап',
@@ -404,9 +439,9 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
           body: 'Сайт Кочкор району боюнча унаа жолун автоматтык түрдө түзүп, сом менен так баасын эсептеп берет.',
         },
         {
-          stepLabel: '02. Түз убакытта көзөмөлдөө',
-          title: 'Унаанын дарегиңизге келишин байкап туруңуз',
-          body: 'Картадан мамлекеттик номерди, калган метрди көрүп, орнотулган чат аркылуу айдоочу менен байланыша аласыз.',
+          stepLabel: "02. WhatsApp аркылуу буйрутма",
+          title: "Даяр билдирүүнү диспетчерге жөнөтүңүз",
+          body: "Атыңызды жана телефонуңузду жазып, «WhatsApp аркылуу буйрутма» баскычын басыңыз. Диспетчер буйрутманы ырастап, унаанын маркасын жана номерин билдирет.",
         },
         {
           stepLabel: '03. Ачык эсептешүү',
@@ -419,15 +454,15 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
     paymentsSection: {
       title: 'Накталай жана накталай эмес төлөм',
       subtitle:
-        'Сапар башталганга чейин ыңгайлуу төлөм ыкмасын тандаңыз же жолдо баратып өзгөртүңүз.',
+        "Ыңгайлуу төлөм ыкмасын буйрутмада белгилеңиз. Ар бир буйрутманын 20% кызматка, 80% айдоочуга түшөт.",
       cashTitle: 'Накталай сом менен',
       cashDesc:
         'Жеткенден кийин айдоочуга төлөңүз. Айдоочу майда акча даярдап алышы үчүн 500, 1 000 же 2 000 сомдон кайтарым керектигин алдын ала белгилеңиз.',
       cashBtn: 'Накталайды тандоо',
       cardTitle: 'Элкарт, Visa же QR аркылуу',
       cardDesc:
-        'Автоматтык төлөм үчүн Элкарт, Visa же Mastercard картасын байлаңыз же сапар аяктаганда MBank жана Элсом QR-коду менен төлөңүз.',
-      cardBtn: 'Карта же QR жөндөө',
+        "Элкарт, Visa же Mastercard картасы менен айдоочуга (терминал же которуу) же сапар аяктаганда MBank жана Элсом QR-коду менен төлөңүз.",
+      cardBtn: "Карта же QR тандоо",
     },
     footer: {
       subtitle:
@@ -474,8 +509,45 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       followOnTitle: 'Унааны ээрчүүнү өчүрүү',
       followOffTitle: 'Унааны ээрчүү',
     },
+    whatsappOrder: {
+      nameLabel: "Атыңыз",
+      namePlaceholder: "Мисалы, Айбек",
+      phoneLabel: "Телефонуңуз",
+      phonePlaceholder: "+996 ___ ___ ___",
+      phoneError: "Диспетчер сизге чала алышы үчүн телефон номериңизди жазыңыз",
+      notConfigured: "Диспетчердин WhatsApp номери жөндөлгөн эмес",
+      orderBtnPrefix: "WhatsApp аркылуу буйрутма",
+      hint: "WhatsApp даяр билдирүү менен ачылат — «Жөнөтүү» баскычын басыңыз.",
+      sentTitle: "Билдирүү жөнөтүүгө даяр",
+      sentText: "WhatsAppта «Жөнөтүү» баскычын басыңыз. Диспетчер буйрутманы ырастап, унаанын маркасын жана номерин билдирет.",
+      resendBtn: "WhatsAppты кайра ачуу",
+      callBtn: "Диспетчерге чалуу",
+      newOrderBtn: "Жаңы буйрутма",
+      msgTitle: "Жаңы буйрутма",
+      msgFrom: "Кайдан",
+      msgTo: "Кайда",
+      msgTariff: "Тариф",
+      msgPrice: "Болжолдуу баасы",
+      msgDistance: "Аралык",
+      msgPrefs: "Каалоолор",
+      msgPayment: "Төлөм",
+      msgName: "Аты",
+      msgPhone: "Телефон",
+      msgMapPoint: "картада",
+      commentLabel: "Комментарий",
+      commentPlaceholderRide: "Подъезд, ориентир, жүргүнчүлөрдүн саны…",
+      commentPlaceholderCargo: "Эмне ташылат, болжолдуу салмагы, жүктөгүчтөр керекпи…",
+      commentPlaceholderFood: "Кайсы кафеден, эмне буйрутма кылуу керек…",
+      msgComment: "Комментарий",
+      splitTitle: "Төлөмдүн бөлүнүшү",
+      splitOrg: "Кызматка (20%)",
+      splitDriver: "Айдоочуга (80%)",
+      msgSplit: "Бөлүштүрүү",
+    },
     paymentModal: {
       title: 'Төлөм ыкмасы',
+      cardTitle: "Банк картасы менен айдоочуга",
+      cardSubtitle: "Элкарт, Visa, Mastercard — терминал же которуу",
       closeAria: 'Жабуу',
       cashlessSection: 'Накталай эмес төлөм',
       autoDebitPrefix: 'Автоматтык эсептен чыгаруу · чейин',
@@ -550,6 +622,11 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
         subtitle: 'Кочкор району боюнча тез келүү',
         carModels: ['Ак Honda Fit', 'Күмүш Toyota Passo', 'Ак Daewoo Nexia'],
       },
+      together: {
+        name: "Бирге",
+        subtitle: "Башка жүргүнчүлөр менен жолдош сапар — бир орун үчүн баа",
+        carModels: ["Жолдош унаа"],
+      },
       comfort: {
         name: 'Комфорт',
         subtitle: 'Айылдар аралык сапарлар үчүн кенен салон',
@@ -564,14 +641,15 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
           'Күңүрт боз Kia Sportage',
         ],
       },
-      business: {
-        name: 'Бизнес',
-        subtitle: 'Өкүлчүлүктүү седан же жол тандабас',
-        carModels: [
-          'Кара Mercedes-Benz E-Class',
-          'Кара Toyota Land Cruiser Prado',
-          'Кара Lexus RX',
-        ],
+      cargo: {
+        name: "Жүк такси",
+        subtitle: "Портер, Газель — көчүү, курулуш материалдары, эмерек",
+        carModels: ["Hyundai Porter", "ГАЗель", "Kia Bongo"],
+      },
+      food: {
+        name: "Тамак жеткирүү",
+        subtitle: "Кочкордогу кафе жана дүкөндөрдөн эшигиңизге чейин",
+        carModels: ["Жеңил унаадагы курьер"],
       },
     },
     preferences: {
@@ -606,7 +684,7 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       eyebrow: 'Кочкорский район · Нарынская область · Оплата в сомах',
       title: 'Онлайн-заказ такси по Кочкорскому району',
       subtitle:
-        'Укажите адреса подачи и назначения, сравните стоимость по тарифам в сомах и следите за автомобилем на карте в реальном времени.',
+        "Укажите адреса, сравните цены в сомах — заказ уходит диспетчеру в WhatsApp в один клик. Такси, грузотакси и доставка еды.",
     },
     booking: {
       title: 'Оформление поездки',
@@ -623,6 +701,7 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       preferencesBtn: 'Пожелания',
       fromPricePrefix: 'от',
       seatsUnit: 'мест',
+      perSeatUnit: 'за место',
       minUnit: 'мин',
       changePayment: 'Изменить',
       enterDestinationBtn: 'Укажите пункт назначения',
@@ -671,13 +750,13 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       doneBtn: 'Готово',
     },
     highlights: [
-      {title: 'от 90 сом', subtitle: 'Минимальная поездка по с. Кочкор'},
-      {title: '3–6 мин', subtitle: 'Среднее время подачи машины'},
-      {title: '4 класса', subtitle: 'От эконома до внедорожников'},
-      {title: 'Нал и безнал', subtitle: 'Сомы, Элкарт, Visa и QR-оплата'},
+      {title: "от 90 сом", subtitle: "Минимальная поездка по с. Кочкор"},
+      {title: "WhatsApp", subtitle: "Заказ диспетчеру в один клик"},
+      {title: "6 услуг", subtitle: "Такси, «Вместе», грузотакси, доставка еды"},
+      {title: "Нал и безнал", subtitle: "Сомы, Элкарт, Visa и QR-оплата"},
     ],
     tariffsSection: {
-      title: 'Тарифы и классы автомобилей',
+      title: "Тарифы и услуги",
       subtitle:
         'Стоимость рассчитывается прозрачно по километражу и времени поездки в сомах. Вы можете выбрать класс авто под любые задачи — от дел в центре Кочкора до выезда в соседние сёла.',
       fromPrefix: 'от',
@@ -701,9 +780,9 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
           body: 'Сайт автоматически строит дорожный маршрут по Кочкорскому району и рассчитывает стоимость в сомах.',
         },
         {
-          stepLabel: '02. Отслеживание в реальном времени',
-          title: 'Наблюдайте за движением машины к вашему адресу',
-          body: 'На карте видны госномер, оставшиеся метры до подачи и связь с водителем через встроенный чат.',
+          stepLabel: "02. Заказ через WhatsApp",
+          title: "Отправьте готовую заявку диспетчеру",
+          body: "Укажите имя и телефон и нажмите «Заказать в WhatsApp». Диспетчер подтвердит заказ и сообщит марку и номер машины.",
         },
         {
           stepLabel: '03. Прозрачный расчёт',
@@ -716,15 +795,15 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
     paymentsSection: {
       title: 'Оплата наличными и безналично',
       subtitle:
-        'Выберите подходящий способ расчёта до начала поездки или измените его прямо в пути.',
+        "Укажите удобный способ оплаты в заказе. С каждого заказа 20% получает служба, 80% — водитель.",
       cashTitle: 'Наличными в сомах',
       cashDesc:
         'Оплачивайте поездку водителю после прибытия. Заранее укажите, с какой купюры понадобится сдача — 500, 1 000 или 2 000 сом, чтобы водитель подготовил размен.',
       cashBtn: 'Выбрать наличные',
       cardTitle: 'Картой Элкарт, Visa или по QR',
       cardDesc:
-        'Привяжите банковскую карту Элкарт, Visa или Mastercard для автоматического списания либо выберите оплату по QR-коду через MBank и Элсом по завершении маршрута.',
-      cardBtn: 'Настроить карту или QR',
+        "Оплатите водителю картой Элкарт, Visa или Mastercard (терминал или перевод) либо по QR-коду через MBank и Элсом по завершении маршрута.",
+      cardBtn: "Выбрать карту или QR",
     },
     footer: {
       subtitle:
@@ -771,8 +850,45 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       followOnTitle: 'Отключить слежение за авто',
       followOffTitle: 'Следить за машиной',
     },
+    whatsappOrder: {
+      nameLabel: "Ваше имя",
+      namePlaceholder: "Например, Айбек",
+      phoneLabel: "Ваш телефон",
+      phonePlaceholder: "+996 ___ ___ ___",
+      phoneError: "Укажите номер телефона, чтобы диспетчер мог вам перезвонить",
+      notConfigured: "Номер WhatsApp диспетчера не настроен",
+      orderBtnPrefix: "Заказать в WhatsApp",
+      hint: "Откроется WhatsApp с готовой заявкой — останется нажать «Отправить».",
+      sentTitle: "Заявка готова к отправке",
+      sentText: "Нажмите «Отправить» в WhatsApp. Диспетчер подтвердит заказ и сообщит марку и номер машины.",
+      resendBtn: "Открыть WhatsApp ещё раз",
+      callBtn: "Позвонить диспетчеру",
+      newOrderBtn: "Новый заказ",
+      msgTitle: "Новый заказ",
+      msgFrom: "Откуда",
+      msgTo: "Куда",
+      msgTariff: "Тариф",
+      msgPrice: "Примерная цена",
+      msgDistance: "Расстояние",
+      msgPrefs: "Пожелания",
+      msgPayment: "Оплата",
+      msgName: "Имя",
+      msgPhone: "Телефон",
+      msgMapPoint: "на карте",
+      commentLabel: "Комментарий",
+      commentPlaceholderRide: "Подъезд, ориентир, сколько пассажиров…",
+      commentPlaceholderCargo: "Что везём, примерный вес, нужны ли грузчики…",
+      commentPlaceholderFood: "Из какого кафе и что заказать…",
+      msgComment: "Комментарий",
+      splitTitle: "Распределение оплаты",
+      splitOrg: "Службе (20%)",
+      splitDriver: "Водителю (80%)",
+      msgSplit: "Распределение",
+    },
     paymentModal: {
       title: 'Способ оплаты',
+      cardTitle: "Банковской картой водителю",
+      cardSubtitle: "Элкарт, Visa, Mastercard — терминал или перевод",
       closeAria: 'Закрыть',
       cashlessSection: 'Безналичная оплата',
       autoDebitPrefix: 'Списание автоматически · до',
@@ -847,6 +963,11 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
         subtitle: 'Быстрая подача по Кочкорскому району',
         carModels: ['Белый Honda Fit', 'Серебристый Toyota Passo', 'Белый Daewoo Nexia'],
       },
+      together: {
+        name: "Вместе",
+        subtitle: "Попутная поездка с другими пассажирами — цена за одно место",
+        carModels: ["Попутный автомобиль"],
+      },
       comfort: {
         name: 'Комфорт',
         subtitle: 'Просторный салон для поездок между сёлами',
@@ -861,14 +982,15 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
           'Тёмно-серый Kia Sportage',
         ],
       },
-      business: {
-        name: 'Бизнес',
-        subtitle: 'Представительский седан или кроссовер',
-        carModels: [
-          'Чёрный Mercedes-Benz E-Class',
-          'Чёрный Toyota Land Cruiser Prado',
-          'Чёрный Lexus RX',
-        ],
+      cargo: {
+        name: "Грузотакси",
+        subtitle: "Портер, Газель — переезд, стройматериалы, мебель",
+        carModels: ["Hyundai Porter", "ГАЗель", "Kia Bongo"],
+      },
+      food: {
+        name: "Доставка еды",
+        subtitle: "Из кафе и магазинов Кочкора до вашей двери",
+        carModels: ["Курьер на легковом авто"],
       },
     },
     preferences: {
@@ -903,7 +1025,7 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       eyebrow: 'Kochkor District · Naryn Region · Fares in Kyrgyzstani Som (KGS)',
       title: 'Online Taxi Booking Across Kochkor District',
       subtitle:
-        'Enter pickup and drop-off points, compare transparent fares in som, and track your assigned vehicle live on the map.',
+        "Enter your addresses and compare fares in som — your order goes straight to the dispatcher on WhatsApp. Taxi, cargo taxi and food delivery.",
     },
     booking: {
       title: 'Plan Your Ride',
@@ -920,6 +1042,7 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       preferencesBtn: 'Options',
       fromPricePrefix: 'from',
       seatsUnit: 'seats',
+      perSeatUnit: 'per seat',
       minUnit: 'min',
       changePayment: 'Change',
       enterDestinationBtn: 'Enter destination',
@@ -968,13 +1091,13 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       doneBtn: 'Done',
     },
     highlights: [
-      {title: 'from 90 KGS', subtitle: 'Minimum fare within Kochkor village'},
-      {title: '3–6 min', subtitle: 'Average vehicle arrival time'},
-      {title: '4 classes', subtitle: 'From Economy sedans to SUVs'},
-      {title: 'Cash & Card', subtitle: 'Som cash, Elkart, Visa, and QR'},
+      {title: "from 90 KGS", subtitle: "Minimum fare within Kochkor village"},
+      {title: "WhatsApp", subtitle: "One-tap order to the dispatcher"},
+      {title: "6 services", subtitle: "Taxi, Together, cargo taxi, food delivery"},
+      {title: "Cash & Card", subtitle: "Som cash, Elkart, Visa, and QR"},
     ],
     tariffsSection: {
-      title: 'Tariffs & Vehicle Classes',
+      title: "Tariffs & Services",
       subtitle:
         'Fares are calculated transparently in Kyrgyzstani Som by distance and travel time. Pick the right class for errands in central Kochkor or inter-village trips.',
       fromPrefix: 'from',
@@ -998,9 +1121,9 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
           body: 'The site builds the road route across Kochkor District and calculates the exact fare in Kyrgyzstani Som.',
         },
         {
-          stepLabel: '02. Live tracking',
-          title: 'Watch your driver approach in real time',
-          body: 'See the license plate, remaining meters to pickup, and message the driver via the built-in chat.',
+          stepLabel: "02. Order via WhatsApp",
+          title: "Send the ready-made request to the dispatcher",
+          body: "Enter your name and phone and tap “Order via WhatsApp”. The dispatcher confirms the order and tells you the car model and plate number.",
         },
         {
           stepLabel: '03. Flexible payment',
@@ -1013,15 +1136,15 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
     paymentsSection: {
       title: 'Cash & Cashless Payments',
       subtitle:
-        'Select your preferred payment method before booking or switch anytime during the trip.',
+        "Choose a payment method in your order. From every order, 20% goes to the service and 80% to the driver.",
       cashTitle: 'Cash in Som (KGS)',
       cashDesc:
         'Pay your driver directly upon arrival. Let the driver know in advance if you need change for a 500, 1,000, or 2,000 som note.',
       cashBtn: 'Choose cash',
       cardTitle: 'Elkart, Visa, or QR Pay',
       cardDesc:
-        'Link an Elkart, Visa, or Mastercard for automatic checkout, or scan to pay via MBank and Elsom QR codes at drop-off.',
-      cardBtn: 'Configure card or QR',
+        "Pay the driver by Elkart, Visa or Mastercard (terminal or transfer), or via MBank / Elsom QR code at the end of the ride.",
+      cardBtn: "Choose card or QR",
     },
     footer: {
       subtitle:
@@ -1068,8 +1191,45 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
       followOnTitle: 'Disable car follow',
       followOffTitle: 'Follow car',
     },
+    whatsappOrder: {
+      nameLabel: "Your name",
+      namePlaceholder: "e.g. Aibek",
+      phoneLabel: "Your phone",
+      phonePlaceholder: "+996 ___ ___ ___",
+      phoneError: "Enter your phone number so the dispatcher can call you back",
+      notConfigured: "Dispatcher WhatsApp number is not configured",
+      orderBtnPrefix: "Order via WhatsApp",
+      hint: "WhatsApp opens with a ready-made request — just tap “Send”.",
+      sentTitle: "Your request is ready to send",
+      sentText: "Tap “Send” in WhatsApp. The dispatcher will confirm the order and tell you the car model and plate number.",
+      resendBtn: "Open WhatsApp again",
+      callBtn: "Call the dispatcher",
+      newOrderBtn: "New order",
+      msgTitle: "New order",
+      msgFrom: "From",
+      msgTo: "To",
+      msgTariff: "Tariff",
+      msgPrice: "Estimated fare",
+      msgDistance: "Distance",
+      msgPrefs: "Preferences",
+      msgPayment: "Payment",
+      msgName: "Name",
+      msgPhone: "Phone",
+      msgMapPoint: "on the map",
+      commentLabel: "Comment",
+      commentPlaceholderRide: "Entrance, landmark, number of passengers…",
+      commentPlaceholderCargo: "What to carry, approximate weight, loaders needed…",
+      commentPlaceholderFood: "Which café and what to order…",
+      msgComment: "Comment",
+      splitTitle: "Payment split",
+      splitOrg: "Service (20%)",
+      splitDriver: "Driver (80%)",
+      msgSplit: "Split",
+    },
     paymentModal: {
       title: 'Payment Method',
+      cardTitle: "Bank card, paid to the driver",
+      cardSubtitle: "Elkart, Visa, Mastercard — terminal or transfer",
       closeAria: 'Close',
       cashlessSection: 'Cashless payment',
       autoDebitPrefix: 'Auto-charged · exp',
@@ -1144,6 +1304,11 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
         subtitle: 'Quick pickup across Kochkor District',
         carModels: ['White Honda Fit', 'Silver Toyota Passo', 'White Daewoo Nexia'],
       },
+      together: {
+        name: "Together",
+        subtitle: "Shared ride with other passengers — price per seat",
+        carModels: ["Shared car"],
+      },
       comfort: {
         name: 'Comfort',
         subtitle: 'Spacious cabin for inter-village rides',
@@ -1158,14 +1323,15 @@ export const TRANSLATIONS: Record<Language, SiteTranslation> = {
           'Dark grey Kia Sportage',
         ],
       },
-      business: {
-        name: 'Business',
-        subtitle: 'Executive sedan or SUV',
-        carModels: [
-          'Black Mercedes-Benz E-Class',
-          'Black Toyota Land Cruiser Prado',
-          'Black Lexus RX',
-        ],
+      cargo: {
+        name: "Cargo taxi",
+        subtitle: "Porter, Gazelle — moving, building materials, furniture",
+        carModels: ["Hyundai Porter", "GAZelle", "Kia Bongo"],
+      },
+      food: {
+        name: "Food delivery",
+        subtitle: "From Kochkor cafés and shops to your door",
+        carModels: ["Courier by car"],
       },
     },
     preferences: {
