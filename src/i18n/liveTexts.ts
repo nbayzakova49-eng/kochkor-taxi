@@ -18,6 +18,32 @@ export interface LiveTexts {
   dismiss: string;
   errors: Record<string, string>;
   genericError: string;
+  whatsappBtn: string;
+  whatsappHint: string;
+  orWhatsapp: string;
+  phoneError: string;
+  commentCargo: string;
+  commentFood: string;
+  sentTitle: string;
+  sentText: string;
+  resendBtn: string;
+  callBtn: string;
+  newOrderBtn: string;
+  splitTitle: string;
+  splitOrg: string;
+  splitDriver: string;
+  msgTitle: string;
+  msgFrom: string;
+  msgTo: string;
+  msgDistance: string;
+  msgPrice: string;
+  msgSplit: string;
+  msgPrefs: string;
+  msgPayment: string;
+  msgComment: string;
+  msgName: string;
+  msgPhone: string;
+  msgMapPoint: string;
 }
 
 export const LIVE_TEXTS: Record<Language, LiveTexts> = {
@@ -47,6 +73,32 @@ export const LIVE_TEXTS: Record<Language, LiveTexts> = {
       cannot_cancel: 'Этот заказ уже нельзя отменить.',
     },
     genericError: 'Не удалось связаться с сервером. Проверьте интернет и попробуйте ещё раз.',
+    whatsappBtn: "Заказать в WhatsApp",
+    whatsappHint: "Откроется WhatsApp с готовой заявкой — останется нажать «Отправить».",
+    orWhatsapp: "Или закажите через WhatsApp",
+    phoneError: "Укажите имя и телефон, чтобы диспетчер мог вам перезвонить.",
+    commentCargo: "Что везём, примерный вес, нужны ли грузчики",
+    commentFood: "Из какого кафе и что заказать",
+    sentTitle: "Заявка готова к отправке",
+    sentText: "Нажмите «Отправить» в WhatsApp. Диспетчер подтвердит заказ и сообщит марку и номер машины.",
+    resendBtn: "Открыть WhatsApp ещё раз",
+    callBtn: "Позвонить диспетчеру",
+    newOrderBtn: "Новый заказ",
+    splitTitle: "Распределение оплаты",
+    splitOrg: "Службе (20%)",
+    splitDriver: "Водителю (80%)",
+    msgTitle: "Новый заказ",
+    msgFrom: "Откуда",
+    msgTo: "Куда",
+    msgDistance: "Расстояние",
+    msgPrice: "Примерная цена",
+    msgSplit: "Распределение",
+    msgPrefs: "Пожелания",
+    msgPayment: "Оплата",
+    msgComment: "Комментарий",
+    msgName: "Имя",
+    msgPhone: "Телефон",
+    msgMapPoint: "на карте",
   },
   ky: {
     contactTitle: 'Айдоочу үчүн байланышыңыз',
@@ -74,6 +126,32 @@ export const LIVE_TEXTS: Record<Language, LiveTexts> = {
       cannot_cancel: 'Бул заказды эми жокко чыгарууга болбойт.',
     },
     genericError: 'Сервер менен байланыш жок. Интернетти текшерип, кайра аракет кылыңыз.',
+    whatsappBtn: "WhatsApp аркылуу буйрутма",
+    whatsappHint: "WhatsApp даяр билдирүү менен ачылат — «Жөнөтүү» баскычын басыңыз.",
+    orWhatsapp: "Же WhatsApp аркылуу буйрутма бериңиз",
+    phoneError: "Диспетчер сизге чала алышы үчүн атыңызды жана телефонуңузду жазыңыз.",
+    commentCargo: "Эмне ташылат, болжолдуу салмагы, жүктөгүчтөр керекпи",
+    commentFood: "Кайсы кафеден, эмне буйрутма кылуу керек",
+    sentTitle: "Билдирүү жөнөтүүгө даяр",
+    sentText: "WhatsAppта «Жөнөтүү» баскычын басыңыз. Диспетчер буйрутманы ырастап, унаанын маркасын жана номерин билдирет.",
+    resendBtn: "WhatsAppты кайра ачуу",
+    callBtn: "Диспетчерге чалуу",
+    newOrderBtn: "Жаңы буйрутма",
+    splitTitle: "Төлөмдүн бөлүнүшү",
+    splitOrg: "Кызматка (20%)",
+    splitDriver: "Айдоочуга (80%)",
+    msgTitle: "Жаңы буйрутма",
+    msgFrom: "Кайдан",
+    msgTo: "Кайда",
+    msgDistance: "Аралык",
+    msgPrice: "Болжолдуу баасы",
+    msgSplit: "Бөлүштүрүү",
+    msgPrefs: "Каалоолор",
+    msgPayment: "Төлөм",
+    msgComment: "Комментарий",
+    msgName: "Аты",
+    msgPhone: "Телефон",
+    msgMapPoint: "картада",
   },
   en: {
     contactTitle: 'Your contact details for the driver',
@@ -101,5 +179,31 @@ export const LIVE_TEXTS: Record<Language, LiveTexts> = {
       cannot_cancel: 'This order can no longer be cancelled.',
     },
     genericError: 'Could not reach the server. Check your connection and try again.',
+    whatsappBtn: "Order via WhatsApp",
+    whatsappHint: "WhatsApp opens with a ready-made request — just tap “Send”.",
+    orWhatsapp: "Or order via WhatsApp",
+    phoneError: "Enter your name and phone so the dispatcher can call you back.",
+    commentCargo: "What to carry, approximate weight, loaders needed",
+    commentFood: "Which café and what to order",
+    sentTitle: "Your request is ready to send",
+    sentText: "Tap “Send” in WhatsApp. The dispatcher will confirm the order and tell you the car model and plate number.",
+    resendBtn: "Open WhatsApp again",
+    callBtn: "Call the dispatcher",
+    newOrderBtn: "New order",
+    splitTitle: "Payment split",
+    splitOrg: "Service (20%)",
+    splitDriver: "Driver (80%)",
+    msgTitle: "New order",
+    msgFrom: "From",
+    msgTo: "To",
+    msgDistance: "Distance",
+    msgPrice: "Estimated fare",
+    msgSplit: "Split",
+    msgPrefs: "Preferences",
+    msgPayment: "Payment",
+    msgComment: "Comment",
+    msgName: "Name",
+    msgPhone: "Phone",
+    msgMapPoint: "on the map",
   },
 };

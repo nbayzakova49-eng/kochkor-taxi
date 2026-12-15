@@ -23,6 +23,7 @@ import {
   haversineMeters,
   TARIFFS,
 } from '../data/tariffs';
+import {ADMIN_API_ENABLED, splitFare} from '../config';
 import {AddressSearchInput} from '../components/AddressSearchInput';
 import type {LocationPoint, TariffId} from '../types/taxi';
 
@@ -76,7 +77,15 @@ interface Driver {
 interface Overview {
   orders: Order[];
   drivers: Driver[];
-  stats: {today_orders: number; today_completed: number; today_revenue: number};
+  stats: {
+    today_orders: number;
+    today_completed: number;
+    today_revenue: number;
+    /** 20% службе */
+    today_org_fee?: number;
+    /** 80% водителям + чаевые */
+    today_drivers_share?: number;
+  };
 }
 
 const ACTIVE_STATUSES: OrderStatus[] = ['searching', 'accepted', 'arrived', 'in_progress'];
@@ -103,7 +112,10 @@ const TARIFF_NAMES: Record<string, string> = {
   economy: 'Эконом',
   comfort: 'Комфорт',
   comfort_plus: 'Комфорт+',
-  business: 'Бизнес',
+  together: 'Вместе',
+  cargo: 'Грузотакси',
+  food: 'Доставка еды',
+  business: 'Бизнес (старый тариф)',
 };
 
 const CANCELLED_BY: Record<string, string> = {
@@ -313,7 +325,8 @@ function DispatcherHome({supabase, session}: {supabase: SupabaseClient; session:
           <Stat label="Водителей на линии" value={`${onlineDrivers.length} / ${drivers.length}`} />
           <Stat label="Заказов сегодня" value={String(data?.stats.today_orders ?? 0)}
             hint={`завершено ${data?.stats.today_completed ?? 0}`} />
-          <Stat label="Выручка сегодня" value={formatSom(data?.stats.today_revenue ?? 0)} />
+          <Stat label="Выручка сегодня" value={formatSom(data?.stats.today_revenue ?? 0)}
+            hint={`службе 20%: ${formatSom(data?.stats.today_org_fee ?? splitFare(data?.stats.today_revenue ?? 0).org)} · водителям 80%: ${formatSom(data?.stats.today_drivers_share ?? splitFare(data?.stats.today_revenue ?? 0).driver)}`} />
         </div>
 
         {error && (
@@ -461,7 +474,12 @@ function OrderCard({order: o, drivers, onRpc, compact}: {order: Order; drivers: 
             {time(o.created_at)} · {TARIFF_NAMES[o.tariff_id]} · {o.source === 'phone' ? 'по телефону' : 'с сайта'}
           </span>
         </div>
-        <span className="font-extrabold tabular-nums">{formatSom(o.price)}</span>
+        <span className="text-right">
+          <span className="block font-extrabold tabular-nums">{formatSom(o.price)}</span>
+          <span className="block text-[11px] text-[#76767A] tabular-nums">
+            службе {formatSom(splitFare(o.price).org)} · водителю {formatSom(splitFare(o.price).driver)}
+          </span>
+        </span>
       </div>
 
       <div className="grid gap-1 text-sm sm:grid-cols-2">
@@ -658,7 +676,8 @@ function DriversPanel({
         className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#FCE000] px-3 text-sm font-bold">
         <UserPlus className="h-4 w-4" /> Добавить водителя
       </button>
-      {showAdd && (
+      {showAdd && !ADMIN_API_ENABLED && <AddDriverManual />}
+      {showAdd && ADMIN_API_ENABLED && (
         <AddDriverForm adminCall={adminCall} onError={onError}
           onDone={(text) => { setShowAdd(false); onDone(text); }} />
       )}
@@ -693,10 +712,12 @@ function DriversPanel({
               className="inline-flex h-9 items-center gap-1 rounded-xl border border-black/10 px-3 text-sm">
               {d.is_active ? <><Ban className="h-4 w-4" /> Заблокировать</> : <><CheckCircle2 className="h-4 w-4" /> Разблокировать</>}
             </button>
-            <button type="button" onClick={() => { setResetFor(resetFor === d.id ? null : d.id); setNewPassword(''); }}
-              className="inline-flex h-9 items-center gap-1 rounded-xl border border-black/10 px-3 text-sm">
-              <KeyRound className="h-4 w-4" /> Новый пароль
-            </button>
+            {ADMIN_API_ENABLED && (
+              <button type="button" onClick={() => { setResetFor(resetFor === d.id ? null : d.id); setNewPassword(''); }}
+                className="inline-flex h-9 items-center gap-1 rounded-xl border border-black/10 px-3 text-sm">
+                <KeyRound className="h-4 w-4" /> Новый пароль
+              </button>
+            )}
           </div>
           {resetFor === d.id && (
             <div className="flex gap-2">
@@ -708,6 +729,37 @@ function DriversPanel({
           )}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Сайт без сервера (GitHub Pages): водителя добавляют в панели Supabase. */
+function AddDriverManual() {
+  return (
+    <div className="rounded-3xl bg-white p-4 text-sm space-y-2">
+      <div className="font-bold">Как добавить водителя</div>
+      <p className="text-[#52525B]">
+        Сайт размещён без сервера, поэтому водителя добавляют в панели Supabase (2 минуты):
+      </p>
+      <ol className="list-decimal space-y-1.5 pl-5 text-[#52525B]">
+        <li>
+          Supabase → <b>Authentication → Users → Add user → Create new user</b>. Email:{' '}
+          <span className="font-mono-plate">996XXXXXXXXX@driver.vput.kg</span> (номер водителя с 996, без 0),
+          пароль от 8 символов, галочка <b>Auto Confirm User</b>.
+        </li>
+        <li>
+          <b>SQL Editor</b> → выполните, подставив данные водителя:
+          <pre className="mt-1 overflow-x-auto rounded-xl bg-[#F7F7F8] p-2 text-xs">{`select public.admin_make_driver(
+  '0700123456', 'Имя Фамилия',
+  'Toyota Camry', 'Белый', '01KG123ABC',
+  array['economy', 'comfort']);`}</pre>
+          Тарифы: economy, together, comfort, comfort_plus, cargo, food.
+        </li>
+        <li>Водитель входит в приложение <b>/driver</b> по номеру телефона и паролю.</li>
+      </ol>
+      <p className="text-xs text-[#76767A]">
+        Сменить пароль водителю: Authentication → Users → водитель → Reset password / Update user.
+      </p>
     </div>
   );
 }

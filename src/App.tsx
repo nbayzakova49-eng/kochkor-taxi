@@ -11,6 +11,7 @@ import {
   History,
   MapPin,
   MessageSquare,
+  MessageCircle,
   Phone,
   QrCode,
   Share2,
@@ -24,6 +25,14 @@ import {DriverChatModal} from './components/DriverChatModal';
 import {PaymentModal} from './components/PaymentModal';
 import {RideHistoryDrawer} from './components/RideHistoryDrawer';
 import {SupportChatbot} from './components/SupportChatbot';
+import {TariffVisual} from './components/TariffVisual';
+import {
+  CHAT_ENABLED,
+  DISPATCH_PHONE,
+  DISPATCH_WHATSAPP,
+  buildWhatsappUrl,
+  splitFare,
+} from './config';
 import {NearbyCar, TaxiMap} from './components/TaxiMap';
 import {
   calculateBearing,
@@ -130,19 +139,8 @@ function isRideHistory(value: unknown): value is RideRecord[] {
   );
 }
 
-function createNearbyCars(center: LatLngPoint): NearbyCar[] {
-  const offsets = [
-    {dLat: 0.0038, dLng: -0.0051, heading: 48},
-    {dLat: -0.0032, dLng: 0.0056, heading: 215},
-    {dLat: 0.0052, dLng: 0.0034, heading: 132},
-    {dLat: -0.0044, dLng: -0.0039, heading: 305},
-  ];
-  return offsets.map((o, idx) => ({
-    id: `nearby_car_${idx}`,
-    position: {lat: center.lat + o.dLat, lng: center.lng + o.dLng},
-    heading: o.heading,
-  }));
-}
+// Машины рядом не показываются: свободные водители не передают GPS до заказа.
+const NO_NEARBY_CARS: NearbyCar[] = [];
 
 function TaxiWebsiteContent() {
   const [lang, setLang] = useState<Language>(getInitialLanguage);
@@ -284,6 +282,8 @@ function TaxiWebsiteContent() {
     }
   });
   const [driverComment, setDriverComment] = useState('');
+  const [whatsappError, setWhatsappError] = useState<string | null>(null);
+  const [lastWhatsappUrl, setLastWhatsappUrl] = useState<string | null>(null);
   const [liveNotice, setLiveNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -297,17 +297,16 @@ function TaxiWebsiteContent() {
     }
   }, [passengerName, passengerPhone]);
 
-  // Real orders accept only cash and QR for now.
+  // Оплата картой в приложении появится после договора с платёжной
+  // системой. Сейчас — наличными или по QR водителю (в обоих режимах).
   useEffect(() => {
-    if (isLive && paymentSelection.type === 'card') {
+    if (paymentSelection.type === 'card') {
       setPaymentSelection({type: 'cash', cashChange: 'exact'});
     }
-  }, [isLive, paymentSelection.type]);
+  }, [paymentSelection.type]);
 
   // Idle nearby cars
-  const [nearbyCars, setNearbyCars] = useState<NearbyCar[]>(() =>
-    createNearbyCars(DEFAULT_CENTER)
-  );
+
 
   // Quota listener
   useEffect(() => {
@@ -384,34 +383,6 @@ function TaxiWebsiteContent() {
     lang
   );
 
-  // Gentle movement of idle nearby cars while in planning phase
-  useEffect(() => {
-    // Real mode: no fake cars on the map.
-    if (isLive) {
-      setNearbyCars([]);
-      return;
-    }
-    if (ridePhase !== 'planning') return;
-    setNearbyCars(createNearbyCars(pickup.coords));
-    const timer = window.setInterval(() => {
-      setNearbyCars((prev) =>
-        prev.map((car, i) => {
-          const angle = ((car.heading + (i % 2 === 0 ? 4 : -4)) + 360) % 360;
-          const rad = (angle * Math.PI) / 180;
-          const step = 0.00012;
-          return {
-            ...car,
-            heading: angle,
-            position: {
-              lat: car.position.lat + Math.cos(rad) * step,
-              lng: car.position.lng + Math.sin(rad) * step,
-            },
-          };
-        })
-      );
-    }, 1800);
-    return () => window.clearInterval(timer);
-  }, [ridePhase, pickup.coords.lat, pickup.coords.lng]);
 
   // Searching -> Approaching transition
   useEffect(() => {
@@ -557,9 +528,11 @@ function TaxiWebsiteContent() {
   const tariffPrices = useMemo(() => {
     const mapObj: Record<TariffId, number> = {
       economy: 90,
+      together: 50,
       comfort: 130,
       comfort_plus: 180,
-      business: 280,
+      cargo: 400,
+      food: 100,
     };
     TARIFFS.forEach((item) => {
       if (destination && routeDistanceMeters > 0) {
@@ -709,46 +682,69 @@ function TaxiWebsiteContent() {
     setDriverComment('');
   };
 
+  const fareSplit = splitFare(activePrice);
+  const commentPlaceholder =
+    selectedTariff.kind === 'cargo'
+      ? lt.commentCargo
+      : selectedTariff.kind === 'delivery'
+        ? lt.commentFood
+        : lt.commentPlaceholder;
+
+  /** Ready-made WhatsApp message with the whole order for the dispatcher. */
+  const buildOrderWhatsappUrl = (): string | null => {
+    if (!destination || !DISPATCH_WHATSAPP) return null;
+    const mapLink = (p: LatLngPoint) =>
+      `https://maps.google.com/?q=${p.lat.toFixed(5)},${p.lng.toFixed(5)}`;
+    const prefs = RIDE_PREFERENCES.filter((p) => selectedPrefs.includes(p.id))
+      .map((p) => t.preferences[p.id] ?? p.label)
+      .join(', ');
+    const lines = [
+      `*${lt.msgTitle} — ${selectedTariffName}*`,
+      `${lt.msgFrom}: ${pickup.label} (${lt.msgMapPoint}: ${mapLink(pickup.coords)})`,
+      `${lt.msgTo}: ${destination.label} (${lt.msgMapPoint}: ${mapLink(destination.coords)})`,
+      routeDistanceMeters > 0
+        ? `${lt.msgDistance}: ${formatDistance(routeDistanceMeters, lang)}`
+        : '',
+      `${lt.msgPrice}: ${formatSom(activePrice, lang)}`,
+      `${lt.msgSplit}: ${lt.splitOrg} ${formatSom(fareSplit.org, lang)}, ${lt.splitDriver} ${formatSom(fareSplit.driver, lang)}`,
+      prefs ? `${lt.msgPrefs}: ${prefs}` : '',
+      `${lt.msgPayment}: ${paymentSummary}`,
+      driverComment.trim() ? `${lt.msgComment}: ${driverComment.trim()}` : '',
+      passengerName.trim() ? `${lt.msgName}: ${passengerName.trim()}` : '',
+      passengerPhone.trim() ? `${lt.msgPhone}: ${passengerPhone.trim()}` : '',
+    ].filter(Boolean);
+    return buildWhatsappUrl(lines.join('\n'));
+  };
+
+  const handleOrderWhatsapp = () => {
+    if (
+      passengerName.trim().length < 1 ||
+      passengerPhone.replace(/\D/g, '').length < 9
+    ) {
+      setWhatsappError(lt.phoneError);
+      return;
+    }
+    const url = buildOrderWhatsappUrl();
+    if (!url) return;
+    setWhatsappError(null);
+    setLastWhatsappUrl(url);
+    window.open(url, '_blank', 'noopener');
+    if (!isLive) setRidePhase('sent');
+  };
+
   const handleOrderTaxi = () => {
     if (isLive) {
       void handleOrderLive();
       return;
     }
-    if (!destination) return;
-    const driver = createDriverForTariff(selectedTariffId, lang);
-    const spawn: LatLngPoint = {
-      lat: pickup.coords.lat + 0.0072,
-      lng: pickup.coords.lng - 0.0088,
-    };
-    setDriverInfo(driver);
-    setDriverSpawnCoords(spawn);
-    setDriverPosition(spawn);
-    setDriverHeading(calculateBearing(spawn, pickup.coords));
-    setApproachProgress(0);
-    setTripProgress(0);
-    setTipAmount(0);
-    setRatingGiven(5);
-    setSelectedTags([]);
-    setCashConfirmed(paymentSelection.type !== 'cash');
-    setFastMode(false);
-    setFollowDriver(true);
-    setShowDriverPhone(false);
-    setChatMessages([
-      {
-        id: 'welcome_msg',
-        sender: 'driver',
-        text: t.driverChat.welcomeTemplate(
-          driver.carColor,
-          driver.carModel,
-          driver.plateNumber
-        ),
-        time: new Date().toLocaleTimeString(getLocaleCode(lang), {
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-      },
-    ]);
-    setRidePhase('searching');
+    // Без базы заказов (Supabase) заявка уходит диспетчеру в WhatsApp.
+    handleOrderWhatsapp();
+  };
+
+  const handleNewWhatsappOrder = () => {
+    setRidePhase('planning');
+    setDriverComment('');
+    setLastWhatsappUrl(null);
   };
 
   const handleCancelRide = () => {
@@ -1256,11 +1252,10 @@ function TaxiWebsiteContent() {
                               }`}
                             >
                               <div className="flex items-start justify-between gap-2">
-                                <img
-                                  src={tariff.imageUrl}
+                                <TariffVisual
+                                  tariff={tariff}
                                   alt={localizedName}
-                                  referrerPolicy="no-referrer"
-                                  className="h-11 w-16 rounded-lg object-cover bg-white mix-blend-multiply"
+                                  size="small"
                                 />
                                 <span className="text-xs font-medium text-[#76767A] tabular-nums whitespace-nowrap">
                                   {tariff.etaMins} {t.booking.minUnit}
@@ -1279,9 +1274,13 @@ function TaxiWebsiteContent() {
                                         ? `${price} сомдон`
                                         : `${t.booking.fromPricePrefix} ${formatSom(price, lang)}`}
                                   </span>
-                                  <span className="text-[11px] text-[#76767A]">
-                                    {tariff.seats} {t.booking.seatsUnit}
-                                  </span>
+                                  {tariff.kind === 'ride' && (
+                                    <span className="text-[11px] text-[#76767A]">
+                                      {tariff.id === 'together'
+                                        ? t.booking.perSeatUnit
+                                        : `${tariff.seats} ${t.booking.seatsUnit}`}
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             </button>
@@ -1293,7 +1292,7 @@ function TaxiWebsiteContent() {
 
                   {/* Bottom Action Area inside Card */}
                   <div className="border-t border-black/8 bg-[#FAFAFB] p-5 sm:p-6 space-y-3">
-                    {isLive && (
+                    {(
                       <div className="space-y-2">
                         <div className="text-xs font-semibold text-[#76767A]">
                           {lt.contactTitle}
@@ -1323,17 +1322,35 @@ function TaxiWebsiteContent() {
                           type="text"
                           value={driverComment}
                           onChange={(e) => setDriverComment(e.target.value.slice(0, 300))}
-                          placeholder={lt.commentPlaceholder}
-                          aria-label={lt.commentPlaceholder}
+                          placeholder={commentPlaceholder}
+                          aria-label={commentPlaceholder}
                           className="h-11 w-full rounded-xl border border-black/10 bg-white px-3.5 text-sm text-[#19191C] focus:border-[#19191C] focus:outline-none"
                         />
-                        {live.errorCode && (
+                        {isLive && live.errorCode && (
                           <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
                             {lt.errors[live.errorCode] ?? lt.genericError}
                           </p>
                         )}
+                        {whatsappError && (
+                          <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                            {whatsappError}
+                          </p>
+                        )}
                       </div>
                     )}
+
+                    {/* 20% службе / 80% водителю */}
+                    <div className="rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-xs text-[#52525B]">
+                      <div className="mb-1 font-semibold text-[#19191C]">{lt.splitTitle}</div>
+                      <div className="flex justify-between tabular-nums">
+                        <span>{lt.splitOrg}</span>
+                        <span className="font-semibold text-[#19191C]">{formatSom(fareSplit.org, lang)}</span>
+                      </div>
+                      <div className="flex justify-between tabular-nums">
+                        <span>{lt.splitDriver}</span>
+                        <span className="font-semibold text-[#19191C]">{formatSom(fareSplit.driver, lang)}</span>
+                      </div>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setIsPaymentOpen(true)}
@@ -1362,13 +1379,16 @@ function TaxiWebsiteContent() {
                       disabled={
                         !destination ||
                         isRouteLoading ||
-                        (isLive &&
-                          (live.isSubmitting ||
-                            passengerName.trim().length < 1 ||
-                            passengerPhone.replace(/\D/g, '').length < 9))
+                        (isLive && live.isSubmitting) ||
+                        passengerName.trim().length < 1 ||
+                        passengerPhone.replace(/\D/g, '').length < 9
                       }
                       onClick={handleOrderTaxi}
-                      className="w-full rounded-2xl bg-[#FCE000] py-3.5 px-4 text-base font-extrabold text-[#19191C] hover:bg-[#F2D600] active:scale-[0.99] disabled:bg-[#E5E5E8] disabled:text-[#8E8E93] transition-all min-h-[52px]"
+                      className={`w-full rounded-2xl py-3.5 px-4 text-base font-extrabold active:scale-[0.99] disabled:bg-[#E5E5E8] disabled:text-[#8E8E93] transition-all min-h-[52px] ${
+                        isLive
+                          ? 'bg-[#FCE000] text-[#19191C] hover:bg-[#F2D600]'
+                          : 'bg-[#25D366] text-white hover:bg-[#1EBE5A]'
+                      }`}
                     >
                       {!destination
                         ? t.booking.enterDestinationBtn
@@ -1376,7 +1396,84 @@ function TaxiWebsiteContent() {
                           ? lt.sending
                           : isRouteLoading
                           ? t.booking.calculatingBtn
-                          : `${t.booking.orderBtnPrefix} ${selectedTariffName} · ${formatSom(activePrice, lang)}`}
+                          : isLive
+                          ? `${t.booking.orderBtnPrefix} ${selectedTariffName} · ${formatSom(activePrice, lang)}`
+                          : `${lt.whatsappBtn} · ${formatSom(activePrice, lang)}`}
+                    </button>
+                    {isLive ? (
+                      destination && (
+                        <button
+                          type="button"
+                          onClick={handleOrderWhatsapp}
+                          className="flex w-full items-center justify-center gap-1.5 text-xs font-semibold text-[#128C7E] hover:underline min-h-[36px]"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                          {lt.orWhatsapp}
+                        </button>
+                      )
+                    ) : (
+                      <p className="text-center text-xs text-[#76767A]">{lt.whatsappHint}</p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Заявка отправлена диспетчеру в WhatsApp (режим без базы) */}
+              {ridePhase === 'sent' && (
+                <div className="flex flex-1 flex-col justify-between p-6 space-y-6">
+                  <div className="space-y-4">
+                    <div className="flex items-start gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#25D366] text-white">
+                        <MessageCircle className="h-6 w-6" />
+                      </div>
+                      <div>
+                        <h2 className="font-display text-xl font-extrabold text-[#19191C]">
+                          {lt.sentTitle}
+                        </h2>
+                        <p className="mt-1 text-sm text-[#52525B]">{lt.sentText}</p>
+                      </div>
+                    </div>
+                    <div className="rounded-2xl bg-[#F7F7F8] p-4 space-y-2.5 text-sm">
+                      <div className="flex items-center gap-2.5">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#FCE000] ring-2 ring-[#19191C] shrink-0" />
+                        <span className="truncate font-medium text-[#19191C]">{pickup.label}</span>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#19191C] shrink-0" />
+                        <span className="truncate font-medium text-[#19191C]">{destination?.label}</span>
+                      </div>
+                      <div className="border-t border-black/8 pt-2.5 text-[#52525B]">
+                        {selectedTariffName} · {formatSom(activePrice, lang)} · {paymentSummary}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="space-y-2.5">
+                    {lastWhatsappUrl && (
+                      <a
+                        href={lastWhatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] py-3.5 text-sm font-bold text-white hover:bg-[#1EBE5A] transition-colors min-h-[48px]"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                        {lt.resendBtn}
+                      </a>
+                    )}
+                    {DISPATCH_PHONE && (
+                      <a
+                        href={`tel:${DISPATCH_PHONE.replace(/[^\d+]/g, '')}`}
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-black/12 bg-white py-3.5 text-sm font-bold text-[#19191C] hover:bg-[#F7F7F8] transition-colors min-h-[48px]"
+                      >
+                        <Phone className="h-4 w-4" />
+                        {lt.callBtn} · {DISPATCH_PHONE}
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleNewWhatsappOrder}
+                      className="w-full rounded-2xl py-3 text-sm font-semibold text-[#76767A] hover:text-[#19191C] transition-colors min-h-[44px]"
+                    >
+                      {lt.newOrderBtn}
                     </button>
                   </div>
                 </div>
@@ -1894,7 +1991,7 @@ function TaxiWebsiteContent() {
                 driverPosition={driverPosition}
                 driverHeading={driverHeading}
                 driverInfo={driverInfo}
-                nearbyCars={nearbyCars}
+                nearbyCars={NO_NEARBY_CARS}
                 pickingMode={pickingMode}
                 followDriver={followDriver}
                 onToggleFollowDriver={() => setFollowDriver((f) => !f)}
@@ -1949,7 +2046,7 @@ function TaxiWebsiteContent() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {TARIFFS.map((tariff) => {
                 const localized = t.tariffs[tariff.id];
                 return (
@@ -1959,11 +2056,10 @@ function TaxiWebsiteContent() {
                   >
                     <div>
                       <div className="mb-4 overflow-hidden rounded-2xl bg-white p-2">
-                        <img
-                          src={tariff.imageUrl}
+                        <TariffVisual
+                          tariff={tariff}
                           alt={localized.name}
-                          referrerPolicy="no-referrer"
-                          className="aspect-[4/3] w-full object-cover rounded-xl"
+                          size="large"
                         />
                       </div>
 
@@ -2194,6 +2290,18 @@ function TaxiWebsiteContent() {
             <div className="mt-0.5 text-xs text-[#76767A]">
               {t.footer.subtitle}
             </div>
+            {DISPATCH_PHONE && (
+              <div className="mt-2 flex flex-wrap gap-3 text-sm font-semibold text-[#19191C]">
+                <a href={`tel:${DISPATCH_PHONE.replace(/[^\d+]/g, '')}`} className="inline-flex items-center gap-1.5 hover:underline">
+                  <Phone className="h-4 w-4" />
+                  {DISPATCH_PHONE}
+                </a>
+                <a href={`https://wa.me/${DISPATCH_WHATSAPP}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[#128C7E] hover:underline">
+                  <MessageCircle className="h-4 w-4" />
+                  WhatsApp
+                </a>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-6 text-xs font-medium text-[#52525B]">
@@ -2213,13 +2321,15 @@ function TaxiWebsiteContent() {
             >
               {t.footer.history}
             </button>
-            <button
-              type="button"
-              onClick={() => setIsSupportOpen(true)}
-              className="hover:text-[#19191C]"
-            >
-              {t.footer.chatbot}
-            </button>
+            {CHAT_ENABLED && (
+              <button
+                type="button"
+                onClick={() => setIsSupportOpen(true)}
+                className="hover:text-[#19191C]"
+              >
+                {t.footer.chatbot}
+              </button>
+            )}
           </div>
         </div>
       </footer>
@@ -2246,7 +2356,7 @@ function TaxiWebsiteContent() {
           });
         }}
         lang={lang}
-        hideCards={isLive}
+        hideCards
         cardsUnavailableNote={lt.cardsUnavailable}
       />
 
@@ -2269,6 +2379,7 @@ function TaxiWebsiteContent() {
         lang={lang}
       />
 
+      {CHAT_ENABLED && (
       <SupportChatbot
         isOpen={isSupportOpen}
         onOpenChange={setIsSupportOpen}
@@ -2283,6 +2394,7 @@ function TaxiWebsiteContent() {
           ridePhase,
         }}
       />
+      )}
     </div>
   );
 }
