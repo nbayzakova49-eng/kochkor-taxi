@@ -5,8 +5,6 @@ COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY . .
 # Vite embeds VITE_* variables into the browser bundle at build time.
-ARG VITE_GOOGLE_MAPS_API_KEY
-ARG VITE_GOOGLE_MAPS_MAP_ID
 ARG VITE_SUPABASE_URL
 ARG VITE_SUPABASE_KEY
 RUN bun run build

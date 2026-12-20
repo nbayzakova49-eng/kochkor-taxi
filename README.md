@@ -19,7 +19,8 @@
 
 ## Возможности
 
-- Карта Google Maps: выбор точек А и Б поиском или кликом по карте, геолокация.
+- Карта OpenStreetMap (бесплатно, **без ключа и без банковской карты**): выбор точек А и Б
+  поиском или кликом по карте, геолокация, сёла района для быстрого выбора.
 - Расчёт маршрута и цены в сомах, 6 услуг:
 
   | Услуга | Подача | За км | За мин | Минимум |
@@ -136,6 +137,25 @@
 - **Статусы обновляются раз в 3–4 секунды** (опрос базы). Для десятков машин этого
   достаточно; при росте можно перейти на Supabase Realtime.
 
+## Карта
+
+Карта работает на бесплатных сервисах OpenStreetMap, ключи не нужны:
+
+| Что | Сервис |
+|---|---|
+| Плитки карты | tile.openstreetmap.org |
+| Подсказки адресов | Photon (photon.komoot.io) |
+| Адрес по точке на карте | Nominatim (nominatim.openstreetmap.org) |
+| Маршрут, километры, время | OSRM (router.project-osrm.org) |
+| Сёла района | Overpass API (сохраняются в телефоне на 7 дней) |
+
+Это общественные серверы без гарантии: для службы такси в одном районе их
+хватает. Если какой-то сервер не ответит, сайт всё равно посчитает цену по
+расстоянию по прямой (× 1,35). Когда заказов станет много (тысячи в день),
+можно платно подключить свои серверы через переменные `VITE_MAP_TILE_URL`,
+`VITE_PHOTON_URL`, `VITE_NOMINATIM_URL`, `VITE_OSRM_URL`, `VITE_OVERPASS_URL`.
+Если адреса в селе нет на карте, его можно добавить на openstreetmap.org.
+
 ## Как устроена безопасность
 
 - Приложения **не читают и не меняют таблицы напрямую**: все таблицы закрыты
@@ -156,8 +176,8 @@
   попадают лишь публичные ключи, которые защищены правилами базы и ограничениями.
 - Чат-бот и создание водителей ограничены по числу запросов с одного IP.
 
-**Что сделать вам:** включить двухфакторную защиту (2FA) в GitHub, Render,
-Supabase и Google; ограничить ключ Google Maps по адресу сайта (HTTP referrer).
+**Что сделать вам:** включить двухфакторную защиту (2FA) в GitHub, Render
+и Supabase.
 
 ---
 
@@ -168,12 +188,11 @@ Supabase и Google; ограничить ключ Google Maps по адресу 
 | `VITE_SUPABASE_URL` | сборка | Адрес проекта Supabase. Без него — демо-режим. |
 | `VITE_SUPABASE_KEY` | сборка | Publishable (anon) ключ Supabase. Публичный по замыслу. |
 | `SUPABASE_SECRET_KEY` | сервер | Secret (service_role) ключ. **Только сервер.** Нужен для создания водителей. |
-| `VITE_GOOGLE_MAPS_API_KEY` | сборка | Ключ Google Maps. Попадает в браузер — **ограничьте его по HTTP referrer** в Google Cloud Console. Включите API: Maps JavaScript, Places (New), Routes, Geocoding. |
 | `VITE_WHATSAPP_NUMBER` | сборка | Необязательно. Номер WhatsApp диспетчера цифрами (по умолчанию `996772244459`). |
 | `VITE_DISPATCH_PHONE` | сборка | Необязательно. Телефон диспетчера для показа (по умолчанию `+996 772 244 459`). |
 | `VITE_STATIC_SITE` | сборка | `true` для хостинга без сервера (GitHub Pages): скрывает чат-бот и серверные функции. |
 | `VITE_BASE` | сборка | Подпапка сайта, например `/kochkor-taxi/` для GitHub Pages. По умолчанию `/`. |
-| `VITE_GOOGLE_MAPS_MAP_ID` | сборка | Необязательно. Свой Map ID; по умолчанию `DEMO_MAP_ID`. |
+| `VITE_MAP_TILE_URL`, `VITE_PHOTON_URL`, `VITE_NOMINATIM_URL`, `VITE_OSRM_URL`, `VITE_OVERPASS_URL` | сборка | Необязательно. Свои серверы карты, поиска и маршрутов вместо бесплатных (см. раздел «Карта»). |
 | `GEMINI_API_KEY` | сервер | Ключ Gemini для чат-бота. В браузер не передаётся. |
 | `GEMINI_MODEL` | сервер | Необязательно. Модель Gemini (по умолчанию `gemini-4-hydrogen`). |
 | `CHAT_RATE_LIMIT_PER_MIN` | сервер | Необязательно. Лимит запросов к боту с одного IP в минуту (по умолчанию 20). |
@@ -200,12 +219,11 @@ bun run dev             # http://localhost:3000  (/driver, /admin)
 
 1. На GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 2. **Settings → Secrets and variables → Actions → New repository secret** —
-   по желанию `VITE_GOOGLE_MAPS_API_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY`.
+   по желанию `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY`. Для карты ключ не нужен.
    Без Supabase заказы идут в WhatsApp. **Secret key Supabase сюда не добавляйте.**
 3. **Actions → Публикация на GitHub Pages → Run workflow** (или любой push в `main`).
 
 Адрес: `https://<пользователь>.github.io/kochkor-taxi/` (и `/driver`, `/admin`).
-Ключ Google Maps ограничьте по referrer `https://<пользователь>.github.io/*`.
 
 ### Render / любой Node-хостинг
 
@@ -220,7 +238,6 @@ bun run dev             # http://localhost:3000  (/driver, /admin)
 
 ```bash
 docker build \
-  --build-arg VITE_GOOGLE_MAPS_API_KEY=... \
   --build-arg VITE_SUPABASE_URL=... --build-arg VITE_SUPABASE_KEY=... \
   -t kochkor-taxi .
 docker run -p 8080:8080 -e GEMINI_API_KEY=... -e SUPABASE_URL=... -e SUPABASE_SECRET_KEY=... kochkor-taxi
@@ -237,8 +254,9 @@ src/hooks/useLivePassengerOrder.ts  Настоящий заказ пассажи
 src/driver/DriverApp.tsx         Приложение водителя
 src/dispatcher/DispatcherApp.tsx Панель диспетчера
 src/lib/supabase.ts              Подключение к Supabase, тексты ошибок
-src/components/                  Карта, поиск адреса, оплата, история, чаты
-src/hooks/                       Маршруты, места рядом, сёла района, автодополнение
+src/components/                  Карта (Leaflet), поиск адреса, оплата, история, чаты
+src/hooks/                       Маршруты и сёла района
+src/lib/osm.ts                   Карта OpenStreetMap: поиск адресов, маршруты, сёла
 src/data/tariffs.ts              Тарифы, опции, формула цены
 src/i18n/                        Переводы (ky / ru / en)
 public/                          PWA: манифесты, иконки, service worker
