@@ -79,10 +79,23 @@ function haversine(a: LatLngPoint, b: LatLngPoint): number {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(url, {signal, headers: {Accept: 'application/json'}});
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as T;
+/** Запрос с ограничением по времени: медленный мобильный интернет не «вешает» сайт. */
+async function getJson<T>(url: string, signal?: AbortSignal, timeoutMs = 8000): Promise<T> {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {Accept: 'application/json'},
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as T;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
 }
 
 // ---------------------------------------------------------------------------

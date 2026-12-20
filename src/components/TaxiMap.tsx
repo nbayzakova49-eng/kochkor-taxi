@@ -49,7 +49,15 @@ interface TaxiMapProps {
   onToggleFollowDriver: () => void;
   onRequestPickMode?: (mode: 'pickup' | 'destination' | null) => void;
   onSelectQuickDestination?: (point: LocationPoint) => void;
-  onMapPickLocation: (point: LocationPoint) => void;
+  /**
+   * Точка, выбранная на карте. Вызывается сразу (подпись — координаты), а
+   * второй раз с refine=true, когда пришёл адрес; тот же id.
+   */
+  onMapPickLocation: (
+    point: LocationPoint,
+    mode: 'pickup' | 'destination',
+    refine?: boolean
+  ) => void;
   onLocateMe: () => void;
   isLocating: boolean;
   lang: Language;
@@ -347,20 +355,24 @@ export const TaxiMap: React.FC<TaxiMapProps> = ({
   const t = TRANSLATIONS[lang].map;
 
   const handleMapClick = async (coords: LatLngPoint) => {
-    if (!pickingMode) return;
-    let label = `${t.pickedPointPrefix} (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`;
-    let address = t.pickedOnMapAddress;
+    // Без кнопки «Карта» нажатие на карту при оформлении задаёт точку Б.
+    const mode = pickingMode ?? (ridePhase === 'planning' ? 'destination' : null);
+    if (!mode) return;
+    const id = `picked_${Date.now()}`;
+    // Точка ставится сразу, адрес подписывается, когда ответит сервис.
+    onMapPickLocation(
+      {
+        id,
+        label: `${t.pickedPointPrefix} (${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)})`,
+        address: t.pickedOnMapAddress,
+        coords,
+      },
+      mode
+    );
     const found = await reverseGeocode(coords, lang);
     if (found) {
-      label = found.label;
-      address = found.address;
+      onMapPickLocation({id, label: found.label, address: found.address, coords}, mode, true);
     }
-    onMapPickLocation({
-      id: `picked_${Date.now()}`,
-      label,
-      address,
-      coords,
-    });
   };
 
   const handleFitRoute = () => {

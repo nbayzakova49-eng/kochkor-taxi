@@ -1964,11 +1964,20 @@ function TaxiWebsiteContent() {
                 onToggleFollowDriver={() => setFollowDriver((f) => !f)}
                 onRequestPickMode={(mode) => setPickingMode(mode)}
                 onSelectQuickDestination={(place) => setDestination(place)}
-                onMapPickLocation={(point) => {
-                  if (pickingMode === 'pickup') {
+                onMapPickLocation={(point, mode, refine) => {
+                  if (refine) {
+                    // Пришёл адрес: подписать точку, если её ещё не заменили.
+                    if (mode === 'pickup') {
+                      setPickup((prev) => (prev.id === point.id ? point : prev));
+                    } else {
+                      setDestination((prev) => (prev?.id === point.id ? point : prev));
+                    }
+                    return;
+                  }
+                  if (mode === 'pickup') {
                     userEditedPickupRef.current = true;
                     setPickup(point);
-                  } else if (pickingMode === 'destination') {
+                  } else {
                     setDestination(point);
                   }
                   setPickingMode(null);
