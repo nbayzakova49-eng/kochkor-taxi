@@ -13,23 +13,6 @@ const path = (
   rawPath.startsWith(BASE) ? `/${rawPath.slice(BASE.length)}` : rawPath
 ).replace(/\/+$/, '');
 
-// Tier 1: Global Maps JavaScript API auth & tile quota listener
-(window as unknown as {gm_authFailure?: () => void}).gm_authFailure = () => {
-  window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-};
-
-const origConsoleError = console.error;
-console.error = (...args: unknown[]) => {
-  origConsoleError.apply(console, args);
-  const msg = args.map((a) => String(a)).join(' ');
-  if (
-    msg.includes('OverQuotaMapError') ||
-    msg.includes('QuotaExceededError')
-  ) {
-    window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-  }
-};
-
 // Водителю — отдельная иконка «В путь Водитель», которая открывает /driver.
 if (path === '/driver') {
   document.getElementById('app-manifest')?.setAttribute('href', `${BASE}driver.webmanifest`);

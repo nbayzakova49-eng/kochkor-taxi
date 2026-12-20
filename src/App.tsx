@@ -1,5 +1,4 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {APIProvider} from '@vis.gl/react-google-maps';
 import {
   ArrowLeftRight,
   ArrowUpRight,
@@ -48,7 +47,6 @@ import {
 import {useKochkorDistrict} from './hooks/useKochkorDistrict';
 import {useLivePassengerOrder} from './hooks/useLivePassengerOrder';
 import {LIVE_TEXTS} from './i18n/liveTexts';
-import {useNearbyPlaces} from './hooks/useNearbyPlaces';
 import {useRouteCalculator} from './hooks/useRouteCalculator';
 import {
   formatDistance,
@@ -72,8 +70,6 @@ import {
   SavedCard,
   TariffId,
 } from './types/taxi';
-
-const API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string) || '';
 
 const STORAGE_CARDS_KEY = 'vput_kg_saved_cards_v1';
 const STORAGE_HISTORY_KEY = 'vput_kg_ride_history_v1';
@@ -145,8 +141,6 @@ const NO_NEARBY_CARS: NearbyCar[] = [];
 function TaxiWebsiteContent() {
   const [lang, setLang] = useState<Language>(getInitialLanguage);
   const t = TRANSLATIONS[lang];
-
-  const [quotaExceeded, setQuotaExceeded] = useState(false);
 
   // Persist language preference and sync document metadata
   useEffect(() => {
@@ -308,13 +302,6 @@ function TaxiWebsiteContent() {
   // Idle nearby cars
 
 
-  // Quota listener
-  useEffect(() => {
-    const handleQuota = () => setQuotaExceeded(true);
-    window.addEventListener('gmp-quota-exceeded', handleQuota);
-    return () => window.removeEventListener('gmp-quota-exceeded', handleQuota);
-  }, []);
-
   // Persist cards, payment, and history
   useEffect(() => {
     try {
@@ -343,11 +330,9 @@ function TaxiWebsiteContent() {
     }
   }, [rideHistory]);
 
-  // Real Places API (New) nearby places + Kochkor settlements
-  const {places: nearbyPlaces} = useNearbyPlaces(pickup.coords, lang);
-
+  // Сёла Кочкорского района (OpenStreetMap), ближайшие к точке подачи — первыми
   const quickDestinations = useMemo(() => {
-    const combined = [...districtSettlements, ...nearbyPlaces];
+    const combined = districtSettlements;
     const seenIds: Record<string, boolean> = {};
     const unique: LocationPoint[] = [];
     for (const item of combined) {
@@ -358,7 +343,7 @@ function TaxiWebsiteContent() {
       }
     }
     return unique.slice(0, 8);
-  }, [districtSettlements, nearbyPlaces, pickup.label]);
+  }, [districtSettlements, pickup.label]);
 
   // Main Route calculation (pickup -> destination)
   const {
@@ -931,24 +916,6 @@ function TaxiWebsiteContent() {
 
   return (
     <div id="top" className="min-h-screen bg-[#F7F7F8] text-[#19191C] flex flex-col">
-      {/* Tier 2 Demo Key Quota Banner */}
-      {quotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
-          <span>
-            Google Maps Platform quota reached. If you are the app owner, visit{' '}
-            <a
-              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline font-semibold text-amber-950 hover:text-amber-800"
-            >
-              maps developer site
-            </a>{' '}
-            for instructions to update your account.
-          </span>
-        </div>
-      )}
-
       {/* Top Navigation Bar (Strict 3-Zone Contract) */}
       <header className="sticky top-0 z-40 border-b border-black/8 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 sm:gap-8 px-4 sm:px-6 lg:px-8">
@@ -1975,7 +1942,7 @@ function TaxiWebsiteContent() {
               )}
             </div>
 
-            {/* Right Interactive Google Map */}
+            {/* Right Interactive Map (OpenStreetMap) */}
             <div className="lg:col-span-7 h-[430px] sm:h-[500px] lg:h-auto lg:min-h-[640px] rounded-3xl overflow-hidden border border-black/8 shadow-sm bg-[#E5E7EB]">
               <TaxiMap
                 pickup={pickup}
@@ -2401,13 +2368,6 @@ function TaxiWebsiteContent() {
 
 export default function App() {
   return (
-    <APIProvider
-      apiKey={API_KEY}
-      language="ru"
-      region="KG"
-      libraries={['places', 'routes', 'marker', 'geocoding']}
-    >
-      <TaxiWebsiteContent />
-    </APIProvider>
+    <TaxiWebsiteContent />
   );
 }

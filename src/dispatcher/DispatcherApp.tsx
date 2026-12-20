@@ -1,6 +1,5 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {Session, SupabaseClient} from '@supabase/supabase-js';
-import {AdvancedMarker, APIProvider, Map as GoogleMap} from '@vis.gl/react-google-maps';
 import {
   Ban,
   Car,
@@ -25,10 +24,9 @@ import {
 } from '../data/tariffs';
 import {ADMIN_API_ENABLED, splitFare} from '../config';
 import {AddressSearchInput} from '../components/AddressSearchInput';
+import {HtmlMarker, LeafletMap} from '../components/LeafletMap';
 import type {LocationPoint, TariffId} from '../types/taxi';
 
-const MAPS_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string) || '';
-const MAP_ID = (import.meta.env.VITE_GOOGLE_MAPS_MAP_ID as string) || 'DEMO_MAP_ID';
 const POLL_MS = 4000;
 
 type OrderStatus = 'searching' | 'accepted' | 'arrived' | 'in_progress' | 'completed' | 'cancelled';
@@ -173,9 +171,7 @@ export default function DispatcherApp() {
   if (!ready) return <Centered>Загрузка…</Centered>;
   if (!session) return <DispatcherLogin supabase={supabase} />;
   return (
-    <APIProvider apiKey={MAPS_KEY} language="ru" region="KG" libraries={['places', 'marker']}>
-      <DispatcherHome supabase={supabase} session={session} />
-    </APIProvider>
+    <DispatcherHome supabase={supabase} session={session} />
   );
 }
 
@@ -400,30 +396,24 @@ function DispatcherHome({supabase, session}: {supabase: SupabaseClient; session:
 
           {/* Right: map */}
           <div className="h-[360px] overflow-hidden rounded-3xl bg-white lg:sticky lg:top-20 lg:h-[calc(100vh-180px)]">
-            {MAPS_KEY ? (
-              <GoogleMap mapId={MAP_ID} defaultCenter={DEFAULT_CENTER} defaultZoom={13}
-                gestureHandling="greedy" disableDefaultUI clickableIcons={false}
-                style={{width: '100%', height: '100%'}}>
+            <LeafletMap center={DEFAULT_CENTER} zoom={13}>
                 {drivers.filter((d) => d.is_online && d.lat != null && d.lng != null).map((d) => (
-                  <AdvancedMarker key={d.id} position={{lat: d.lat!, lng: d.lng!}} title={`${d.full_name} · ${d.plate_number}`}>
+                  <HtmlMarker anchor="center" key={d.id} position={{lat: d.lat!, lng: d.lng!}} title={`${d.full_name} · ${d.plate_number}`}>
                     <div className={`rounded-full px-2 py-1 text-[11px] font-bold shadow ${
                       d.active_order_id ? 'bg-[#19191C] text-white' : 'bg-[#FCE000] text-[#19191C]'
                     } ${d.gps_fresh ? '' : 'opacity-50'}`}>
                       🚕 {d.full_name.split(' ')[0]}
                     </div>
-                  </AdvancedMarker>
+                  </HtmlMarker>
                 ))}
                 {activeOrders.filter((o) => o.status === 'searching').map((o) => (
-                  <AdvancedMarker key={o.id} position={{lat: o.pickup_lat, lng: o.pickup_lng}} title={o.pickup_label}>
+                  <HtmlMarker anchor="center" key={o.id} position={{lat: o.pickup_lat, lng: o.pickup_lng}} title={o.pickup_label}>
                     <div className="rounded-full bg-red-600 px-2 py-1 text-[11px] font-bold text-white shadow">
                       📍 {o.passenger_name}
                     </div>
-                  </AdvancedMarker>
+                  </HtmlMarker>
                 ))}
-              </GoogleMap>
-            ) : (
-              <div className="p-6 text-sm text-[#76767A]">Карта появится после указания ключа Google Maps.</div>
-            )}
+            </LeafletMap>
           </div>
         </div>
       </main>

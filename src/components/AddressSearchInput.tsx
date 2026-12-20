@@ -1,5 +1,4 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {useMapsLibrary} from '@vis.gl/react-google-maps';
 import {
   LocateFixed,
   MapPin,
@@ -7,7 +6,7 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import {useAutocompleteSuggestions} from '../hooks/useAutocompleteSuggestions';
+import {AddressSuggestion, searchAddresses} from '../lib/osm';
 import {Language, TRANSLATIONS} from '../i18n/translations';
 import {LatLngPoint, LocationPoint} from '../types/taxi';
 
@@ -40,12 +39,8 @@ export const AddressSearchInput: React.FC<AddressSearchInputProps> = ({
   nearbySuggestions = [],
   lang,
 }) => {
-  const placesLib = useMapsLibrary('places');
   const [query, setQuery] = useState(value?.label ?? '');
   const [isFocused, setIsFocused] = useState(false);
-  const [fetchErrorKey, setFetchErrorKey] = useState<
-    'coordsNotFound' | 'coordsFetchError' | null
-  >(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const t = TRANSLATIONS[lang].addressInput;
 
@@ -53,16 +48,50 @@ export const AddressSearchInput: React.FC<AddressSearchInputProps> = ({
     setQuery(value?.label ?? '');
   }, [value?.id, value?.label]);
 
-  const {suggestions, isLoading, error, retry, resetSession} =
-    useAutocompleteSuggestions(isFocused ? query : '', {
-      language: lang,
-      region: 'KG',
-      includedRegionCodes: ['kg'],
-      locationBias: {
-        center: biasCenter,
-        radius: 45000,
-      },
-    });
+  // Подсказки адресов: Photon (OpenStreetMap), с паузой 350 мс между нажатиями.
+  const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
+  const trimmed = isFocused ? query.trim() : '';
+  const biasKey = `${biasCenter.lat.toFixed(3)},${biasCenter.lng.toFixed(3)}`;
+
+  useEffect(() => {
+    if (trimmed.length < 2 || trimmed === value?.label) {
+      setSuggestions([]);
+      setIsLoading(false);
+      setError(false);
+      return;
+    }
+    const controller = new AbortController();
+    const [lat, lng] = biasKey.split(',').map(Number);
+    const timer = window.setTimeout(() => {
+      setIsLoading(true);
+      setError(false);
+      searchAddresses(trimmed, {lat, lng}, lang, controller.signal)
+        .then((items) => {
+          setSuggestions(items);
+          setIsLoading(false);
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return;
+          console.error('Address search failed:', err);
+          setSuggestions([]);
+          setIsLoading(false);
+          setError(true);
+        });
+    }, 350);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [trimmed, biasKey, lang, retryTick, value?.label]);
+
+  const retry = useCallback(() => setRetryTick((n) => n + 1), []);
+  const resetSession = useCallback(() => {
+    setSuggestions([]);
+    setError(false);
+  }, []);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -77,58 +106,14 @@ export const AddressSearchInput: React.FC<AddressSearchInputProps> = ({
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
-  const handleSuggestionSelect = useCallback(
-    async (suggestion: google.maps.places.AutocompleteSuggestion) => {
-      if (!placesLib || !suggestion.placePrediction) return;
-      const prediction = suggestion.placePrediction;
-      const place = prediction.toPlace();
-      setFetchErrorKey(null);
+  const handleSuggestionSelect = (s: AddressSuggestion) => {
+    onSelect(s.point);
+    setQuery(s.point.label);
+    setIsFocused(false);
+    resetSession();
+  };
 
-      try {
-        await place.fetchFields({
-          fields: ['displayName', 'formattedAddress', 'location'],
-        });
-
-        if (!place.location) {
-          setFetchErrorKey('coordsNotFound');
-          return;
-        }
-
-        const label =
-          place.displayName ||
-          prediction.mainText?.text ||
-          prediction.text.text;
-        const address = place.formattedAddress || prediction.text.text;
-
-        onSelect({
-          id: place.id || prediction.placeId || `place_${Date.now()}`,
-          label,
-          address,
-          coords: {
-            lat: place.location.lat(),
-            lng: place.location.lng(),
-          },
-        });
-        setQuery(label);
-        setIsFocused(false);
-        resetSession();
-      } catch (err: unknown) {
-        const msg = String(err instanceof Error ? err.message : err);
-        if (
-          msg.includes('RESOURCE_EXHAUSTED') ||
-          msg.includes('OVER_QUERY_LIMIT') ||
-          msg.includes('429')
-        ) {
-          window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
-        }
-        setFetchErrorKey('coordsFetchError');
-        console.error('Place detail fetch halted:', err);
-      }
-    },
-    [placesLib, onSelect, resetSession]
-  );
-
-  const fetchErrorText = fetchErrorKey ? t[fetchErrorKey] : null;
+  const fetchErrorText: string | null = null;
 
   const showDropdown =
     isFocused &&
@@ -241,33 +226,27 @@ export const AddressSearchInput: React.FC<AddressSearchInputProps> = ({
 
           {!isLoading && suggestions.length > 0 && (
             <ul className="max-h-60 overflow-y-auto divide-y divide-black/5">
-              {suggestions.map((s) => {
-                const pred = s.placePrediction;
-                if (!pred) return null;
-                const main = pred.mainText?.text || pred.text.text;
-                const secondary = pred.secondaryText?.text || '';
-                return (
-                  <li key={pred.placeId || pred.text.text}>
+              {suggestions.map((s) => (
+                  <li key={s.point.id}>
                     <button
                       type="button"
-                      onClick={() => void handleSuggestionSelect(s)}
+                      onClick={() => handleSuggestionSelect(s)}
                       className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-[#F7F7F8] transition-colors min-h-[48px]"
                     >
                       <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#76767A]" />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-semibold text-[#19191C]">
-                          {main}
+                          {s.main}
                         </div>
-                        {secondary && (
+                        {s.secondary && (
                           <div className="truncate text-xs text-[#76767A]">
-                            {secondary}
+                            {s.secondary}
                           </div>
                         )}
                       </div>
                     </button>
                   </li>
-                );
-              })}
+              ))}
             </ul>
           )}
 
